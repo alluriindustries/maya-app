@@ -148,7 +148,46 @@ export function createLocalApi({ load, save, fetch }) {
       return done({ queued: true });
     },
     'jp.dashboard': () => data.view?.jobs || fail('Job Publisher summary arrives with the next sync from your PC.'),
+    'jp.list': (p) => {
+      const j = data.view?.jobs || fail('Job lists arrive with the next sync from your PC.');
+      const l = j.lists?.[p.view] || fail('Update MAYA on your PC to see job lists on the phone.');
+      return { ...l, items: l.items.map((i) => ({ ...i, postText: i.postId ? j.posts?.[i.postId] || null : null })) };
+    },
+
+    // Home Expenses: read from the PC's snapshot; changes are queued and applied by the PC (once), like loan payments.
+    'home.view': () => {
+      const v = view().home || fail('Update MAYA on your PC to see Home Expenses on the phone.');
+      return { ...v, pending: Object.values(data.pendingHomeOps || {}) };
+    },
+    'home.billAdd': (p) => {
+      const v = view().home || fail('Home Expenses not available yet');
+      const type = v.types.find((t) => t.id === Number(p.typeId)) || fail('Choose a bill type');
+      const cur = String(p.currency || base()).toUpperCase(); if (!CODES.includes(cur)) fail('Choose a currency');
+      if (!isDate(p.billDate) || p.billDate > today()) fail('Enter a valid bill date');
+      L.parseAmount(p.amount, cur);
+      const input = { typeId: type.id, provider: String(p.provider || '').trim().slice(0, 80) || undefined, billDate: p.billDate, dueDate: p.dueDate || undefined, amount: String(p.amount).trim(), currency: cur,
+        status: p.paid ? 'paid' : 'unpaid', paidDate: p.paid ? (p.paidDate || today()) : undefined, paymentMethod: p.paymentMethod || undefined, repeat: p.repeat || 'none', shared: !!p.shared };
+      return queueHome({ t: 'home.bill', input }, { text: `${type.name}${input.provider ? ` (${input.provider})` : ''} · ${input.amount} ${cur}`, kind: 'bill' });
+    },
+    'home.billPaid': (p) => queueHome({ t: 'home.paid', billId: Number(p.id), paidDate: p.paidDate || today(), paymentMethod: p.paymentMethod || undefined }, { text: 'Bill marked paid', kind: 'paid', billId: Number(p.id) }),
+    'home.rentAdd': (p) => {
+      const v = view().home || fail('Home Expenses not available yet');
+      const t = v.tenants.find((x) => x.id === Number(p.tenantId)) || fail('Choose a tenant');
+      L.parseAmount(p.amount, t.currency);
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(p.period || '')) fail('Choose the rent month');
+      return queueHome({ t: 'home.rent', input: { tenantId: t.id, amount: String(p.amount).trim(), period: p.period, date: p.date || today(), paymentMethod: p.paymentMethod || undefined } },
+        { text: `Rent from ${t.name} for ${p.period}: ${p.amount} ${t.currency}`, kind: 'rent', tenantId: t.id, period: p.period });
+    },
+    'home.shareSet': (p) => queueHome({ t: 'home.share', chargeId: Number(p.id), status: p.status }, { text: `Tenant share marked ${p.status}`, kind: 'share', chargeId: Number(p.id), status: p.status }),
   };
+
+  function queueHome(op, info) {
+    const uid = `ph${randomId(12)}`;
+    data.pendingHomeOps ||= {};
+    data.pendingHomeOps[uid] = { uid, ...info, loanName: info.text, createdAt: stamp() };
+    queue({ uid, ...op });
+    return done({ queued: true });
+  }
 
   async function api(channel, payload = {}) {
     if (!data) await init();

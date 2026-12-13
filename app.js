@@ -2,6 +2,7 @@
 // through your private GitHub repository. Text-only DOM (no innerHTML).
 import { createLocalApi } from './local-api.mjs';
 import { kvGet, kvSet, persist } from './db.mjs';
+import { APP_VERSION } from './version.mjs';
 const app = document.getElementById('app');
 const sheetRoot = document.getElementById('sheet-root');
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -34,7 +35,7 @@ local.on((e) => {
     syncState.state = e.state; syncState.error = e.error || null;
     drawSyncChip();
     if (e.state === 'ok') {
-      for (const r of e.result.loanResults || []) toast(r.ok ? `Payment for ${r.loanName} recorded on your PC` : `Payment for ${r.loanName} was not recorded: ${r.message}`);
+      for (const r of e.result.loanResults || []) toast(r.kind ? `${r.text}: ${r.ok ? 'saved on your PC' : `not saved (${r.message})`}` : r.ok ? `Payment for ${r.loanName} recorded on your PC` : `Payment for ${r.loanName} was not recorded: ${r.message}`);
       if (e.result.changed || e.result.viewUpdated || (e.result.loanResults || []).length) render(true);
     }
   }
@@ -63,6 +64,7 @@ const P = {
   report: 'M5 3h10l4 4v14H5zM9 17v-4M12 17v-7M15 17v-2',
   loans: 'M3 10l9-6 9 6M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18',
   jobs: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16',
+  bills: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3',
   back: 'M15 18l-6-6 6-6', chev: 'M9 6l6 6-6 6', refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
 };
 const ico = (d, size = 22) => h('svg', { viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, h('path', { d }));
@@ -73,7 +75,7 @@ const state = { tab: 'home', month: today().slice(0, 7), settings: null, cats: [
 function shell(content) {
   const tab = (id, label, d) => h('button', { class: `tab ${state.tab === id ? 'on' : ''}`, onclick: () => go(id), 'aria-label': label }, ico(d), label);
   clear(app).append(h('div', { class: 'page' }, content),
-    h('nav', { class: 'tabs' }, tab('home', 'Home', P.home), tab('report', 'Report', P.report),
+    h('nav', { class: 'tabs' }, tab('home', 'Home', P.home), tab('bills', 'Bills', P.bills),
       h('button', { class: 'fab', 'aria-label': 'Add expense', onclick: () => addExpense() }, '+'),
       tab('loans', 'Loans', P.loans), tab('jobs', 'Jobs', P.jobs)));
 }
@@ -87,9 +89,12 @@ async function render(quiet = false) {
     if (state.tab === 'home') shell(await homeView());
     else if (state.tab === 'report') shell(await reportView());
     else if (state.tab === 'loans') shell(await loansView());
+    else if (state.tab === 'bills') shell(await billsView());
     else shell(await jobsView());
   } catch (e) { if (e.message !== 'unpaired') shell(h('div', { class: 'card', style: { marginTop: '40px' } }, h('p', { class: 'err', text: e.message }), h('button', { class: 'btn light', onclick: render }, 'Try again'))); }
 }
+
+const newerVersion = (a, b) => { const x = String(a).split('.').map(Number); const y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 
 // ---------------------------------------------------------------- sync chip
 let chip = null;
@@ -137,9 +142,11 @@ async function homeView() {
       h('b', { class: w.negative ? 'neg' : 'pos', style: { fontSize: '20px' }, text: money(w.remaining, w.currency) }))));
   const insight = rem.length ? h('div', { class: 'insight' }, h('span', { text: rem[0].severity === 'high' ? '⚠️' : '✨' }), h('div', { class: 'small', text: rem[0].text }), h('button', { class: 'pillbtn', onclick: () => go('loans') }, 'View')) : null;
   const st = local.status();
+  const pcV = local._data()?.view?.appVersion;
+  const older = pcV && newerVersion(pcV, APP_VERSION) ? h('div', { class: 'alert', onclick: () => location.reload() }, `MAYA on your PC is ${pcV}; this phone app is ${APP_VERSION}. Tap to load the latest phone app.`) : null;
   const problem = st.lastError ? h('div', { class: 'alert', onclick: () => settingsSheet() }, `Sync problem: ${st.lastError} Tap for help.`) : null;
   const firstRun = !st.viewAt ? h('div', { class: 'insight' }, h('span', { text: '💻' }), h('div', { class: 'small', text: 'Loans and job stats appear after MAYA on your PC syncs once. Expenses and cash work already.' })) : null;
-  return h('div', {}, hero, problem, firstRun, stats, cashCard, insight,
+  return h('div', {}, hero, older, problem, firstRun, stats, cashCard, insight,
     h('div', { class: 'sec' }, h('b', { text: 'Recent expenses' }), h('button', { class: 'linkbtn', onclick: () => go('report') }, 'See report')),
     h('div', { class: 'card' }, expenseList(list.rows, true)));
 }
@@ -266,16 +273,163 @@ async function jobsView() {
   if (!local.status().viewAt) return waitingForPc('Job Publisher');
   let d;
   try { d = await api('jp.dashboard'); } catch { return waitingForPc('Job Publisher'); }
-  const tile = (n, l, bg, emoji) => h('div', { class: 'stat' }, h('div', { class: 'ic', style: { background: bg } }, emoji), h('div', { class: 'v', text: String(n) }), h('div', { class: 'muted small', text: l }));
+  const tile = (n, l, bg, emoji, view) => h('button', { class: 'stat tap', onclick: () => jobListSheet(view) }, h('div', { class: 'ic', style: { background: bg } }, emoji), h('div', { class: 'v', text: String(n) }), h('div', { class: 'muted small', text: `${l} ›` }));
   return h('div', {},
     h('div', { class: 'bar' }, h('h1', { text: 'Job Publisher' }), h('span', { class: `badge ${d.linkedin.status === 'connected' ? 'green' : 'amber'}`, text: d.linkedin.status === 'connected' ? 'LinkedIn connected' : 'LinkedIn not connected' })),
-    h('div', { class: 'two' }, tile(d.stats.newLeads, 'New job leads', '#e0f2fe', '🔎'), tile(d.stats.verified, 'Verified', '#dcfce7', '✅')),
-    h('div', { class: 'two' }, tile(d.stats.scheduled, 'Scheduled', '#f1ebff', '🗓️'), tile(d.stats.publishedToday, 'Published today', '#ffedd5', '🚀')),
-    d.stats.needsReview ? h('div', { class: 'insight' }, h('span', { text: '📝' }), h('div', { class: 'small', text: `${d.stats.needsReview} post(s) need review on your PC` })) : null,
+    h('div', { class: 'two' }, tile(d.stats.newLeads, 'New job leads', '#e0f2fe', '🔎', 'leads'), tile(d.stats.verified, 'Verified', '#dcfce7', '✅', 'verifiedJobs')),
+    h('div', { class: 'two' }, tile(d.stats.scheduled, 'Scheduled', '#f1ebff', '🗓️', 'scheduled'), tile(d.stats.publishedToday, 'Published today', '#ffedd5', '🚀', 'publishedToday')),
+    h('div', { class: 'insight', onclick: () => jobListSheet(d.stats.needsReview ? 'needsReview' : 'drafts') }, h('span', { text: '📝' }),
+      h('div', { class: 'small', text: d.stats.needsReview ? `${d.stats.needsReview} post(s) need your review` : 'Post drafts' }), h('button', { class: 'pillbtn' }, 'Open')),
     h('div', { class: 'sec' }, h('b', { text: 'Upcoming posts' })),
     h('div', { class: 'card' }, d.upcoming.length ? d.upcoming.map((q) => h('div', { class: 'item' }, h('div', { class: 'cat', style: { background: '#f1ebff' } }, '💼'),
       h('div', {}, h('div', { class: 't', text: q.job_title || 'No eligible job yet' }), h('div', { class: 'muted small', text: new Date(q.scheduled_at).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }) })))) : h('div', { class: 'empty', text: 'Nothing scheduled.' })),
     h('p', { class: 'muted tiny', style: { textAlign: 'center' }, text: `Scanning and posting run on your PC. Summary updated ${ago(local.status().viewAt)}.` }));
+}
+
+const JOB_STATUS_COLOR = { ok: '#16a34a', bad: '#dc2626', warn: '#d97706' };
+async function jobListSheet(viewName) {
+  let l;
+  try { l = await api('jp.list', { view: viewName }); } catch (e) { toast(e.message); return; }
+  const { body } = sheet(l.title);
+  const open = new Set();
+  const listEl = h('div');
+  const draw = () => {
+    listEl.replaceChildren(...(l.items.length ? l.items.map((it) => {
+      const isOpen = open.has(it.key);
+      const sub = [it.employer, it.location].filter(Boolean).join(' · ');
+      const head = h('button', { class: 'jl-head', 'aria-expanded': String(isOpen), onclick: () => { if (isOpen) open.delete(it.key); else open.add(it.key); draw(); } },
+        h('span', { class: 'chev', text: isOpen ? '▾' : '▸' }),
+        h('span', { class: 'jl-t' }, h('b', { text: it.title }), sub ? h('span', { class: 'muted tiny', text: sub }) : null),
+        h('span', { class: 'badge', text: it.postStatusLabel && it.type !== 'post' ? `Post: ${it.postStatusLabel}` : it.statusLabel }));
+      const box = h('div', { class: `jl ${isOpen ? 'open' : ''}` }, head);
+      if (isOpen) {
+        const kv = [['Category', it.category], ['Work', it.arrangement], ['Type', it.employmentType], ['Salary', it.salary], ['Scheduled', it.scheduledAt ? new Date(it.scheduledAt).toLocaleString() : null], ['Found in', it.type !== 'post' ? it.source : null]].filter(([, v]) => v);
+        box.append(...[
+          kv.length ? h('div', { class: 'kvs' }, kv.map(([k, v]) => h('div', {}, h('span', { class: 'muted tiny', text: k }), h('div', { class: 'small', text: String(v).replace(/_/g, ' ') })))) : null,
+          it.reason || it.vacancyReason ? h('div', { class: 'alert small', text: it.reason || it.vacancyReason }) : null,
+          it.postText ? h('div', {}, h('div', { class: 'muted tiny', text: 'Post preview' }), h('div', { class: 'posttext', text: it.postText })) : null,
+          !it.postText && (it.description || it.snippet) ? h('div', { class: 'posttext small', text: it.description || it.snippet }) : null,
+          h('div', { class: 'row wrap' },
+            it.postText ? h('button', { class: 'btn primary sm', onclick: async () => {
+              try { await navigator.clipboard.writeText(it.postText); } catch { /* ignore */ }
+              if (confirm('Post copied. Open LinkedIn to paste it on your company page?')) window.open('https://www.linkedin.com/feed/', '_blank', 'noopener');
+            } }, 'Copy post & open LinkedIn') : null,
+            it.applicationUrl ? h('button', { class: 'btn light sm', onclick: () => window.open(it.applicationUrl, '_blank', 'noopener') }, 'Job page ↗') : null),
+          it.postText ? h('p', { class: 'muted tiny', text: 'Publishing through the LinkedIn connection, editing and scheduling stay on your PC.' }) : null].filter(Boolean));
+      }
+      return box;
+    }) : [h('div', { class: 'empty', text: 'Nothing here right now.' })]));
+  };
+  put(body, h('p', { class: 'muted small', text: `${l.description}${l.total > l.items.length ? ` Showing the newest ${l.items.length} of ${l.total}.` : ''}` }), listEl);
+  draw();
+}
+
+// ---------------------------------------------------------------- Bills (Home Expenses)
+const BILL_ICON = { Internet: '🌐', 'Mobile phone': '📱', 'Electricity (Hydro)': '💡', Water: '🚰', 'Heating / Gas': '🔥', 'Property tax': '🏛️', 'Home insurance': '🛡️', 'Rent paid': '🔑', 'Maintenance & repairs': '🔧', 'Condo / HOA fees': '🏢' };
+async function billsView() {
+  if (!local.status().viewAt) return waitingForPc('Home Expenses');
+  let v;
+  try { v = await api('home.view'); } catch (e) { return h('div', {}, h('div', { class: 'bar' }, h('h1', { text: 'Home Expenses' })), h('div', { class: 'card' }, h('div', { class: 'empty', text: e.message }))); }
+  const b = v.month.baseCurrency;
+  const m = v.month;
+  const pendingPaid = new Set(v.pending.filter((p) => p.kind === 'paid').map((p) => p.billId));
+  const hero = h('div', { class: 'hero bills' },
+    h('div', { class: 'top' }, h('div', { class: 'avatar', text: '🏠' }), h('span', { class: 'chip', text: monthName(today().slice(0, 7)) }), syncChipEl()),
+    h('div', { class: 'label', text: 'Household bills this month' }),
+    h('div', { class: 'big', text: money(m.spent, b) }),
+    h('div', { class: 'sub' }, h('span', { text: `Tenants −${money(m.tenantShare, b)} · Rent −${money(m.rentIncome, b)} · ${m.netIsIncome ? 'net income' : 'your cost'} ${money(m.netCost, b)}` })));
+  const unpaid = v.bills.filter((x) => x.status === 'unpaid');
+  // Rent owed is summarised per tenant in the Tenants card, so it isn't repeated month by month here.
+  const reminders = v.reminders.filter((r) => r.kind !== 'rent').slice(0, 6).map((r) => h('div', { class: 'item' }, h('div', { class: 'cat', style: { background: r.severity === 'bad' ? '#fee2e2' : '#fef3c7' } }, r.kind === 'rent' ? '🔑' : r.kind === 'expected' ? '🗓️' : '⏰'),
+    h('div', { style: { minWidth: 0 } }, h('div', { class: 'small', text: r.text })),
+    r.kind === 'rent' ? h('button', { class: 'pillbtn', onclick: () => rentSheet(v, r.tenantId) }, 'Rent') : r.billId && r.kind !== 'expected' ? h('button', { class: 'pillbtn', onclick: () => paidSheet(r.billId) }, 'Paid') : null));
+  const tenants = v.balances.map((t) => h('div', { class: 'item' }, h('div', { class: 'cat', style: { background: '#e0e7ff' } }, '👤'),
+    h('div', { style: { minWidth: 0 } }, h('div', { class: 't', text: `${t.name}${t.unit ? ` · ${t.unit}` : ''}` }),
+      h('div', { class: 'muted tiny', text: [Number(t.rent_owed) ? `Rent owed ${money(t.rent_owed, t.currency)} (${t.rent_months.length} month${t.rent_months.length === 1 ? '' : 's'})` : null, t.utilities_owed.length ? `Utilities owed ${t.utilities_owed.map((u) => money(u.amount, u.currency)).join(' + ')}` : null].filter(Boolean).join(' · ') || 'All settled' })),
+    h('button', { class: 'pillbtn', onclick: () => rentSheet(v, t.id) }, 'Rent')));
+  const billRow = (x) => h('div', { class: 'item', onclick: () => billSheet(x, pendingPaid.has(x.id)) },
+    h('div', { class: 'cat', style: { background: tint(x.type_color) } }, BILL_ICON[x.type] || '🏠'),
+    h('div', { style: { minWidth: 0 } }, h('div', { class: 't', text: x.provider || x.type }), h('div', { class: 'muted tiny', text: `${x.type} · ${fmtDay(x.bill_date)}${x.shared ? ` · split ${x.charges.length}` : ''}` })),
+    h('div', { class: 'amt' }, h('div', { class: 'neg', text: `-${money(x.amount, x.currency)}` }),
+      h('div', { class: 'muted tiny', text: pendingPaid.has(x.id) ? '⏳ paid (syncing)' : x.status === 'paid' ? 'Paid' : x.overdue ? 'Overdue' : x.due_date ? `Due ${fmtDay(x.due_date)}` : 'Unpaid' })));
+  return h('div', {}, hero,
+    v.pending.length ? h('div', { class: 'card' }, h('b', { class: 'small', text: 'Waiting for your PC' }), v.pending.map((p) => h('div', { class: 'muted small', text: `⏳ ${p.text}` }))) : null,
+    h('button', { class: 'btn primary', style: { margin: '6px 0 4px' }, onclick: () => billAddSheet(v) }, '+ Add a bill'),
+    reminders.length ? [h('div', { class: 'sec' }, h('b', { text: 'Needs attention' })), h('div', { class: 'card' }, reminders)] : null,
+    tenants.length ? [h('div', { class: 'sec' }, h('b', { text: 'Tenants' })), h('div', { class: 'card' }, tenants)] : null,
+    unpaid.length ? [h('div', { class: 'sec' }, h('b', { text: `Unpaid (${unpaid.length})` })), h('div', { class: 'card' }, unpaid.map(billRow))] : null,
+    h('div', { class: 'sec' }, h('b', { text: 'Recent bills' })),
+    h('div', { class: 'card' }, v.bills.length ? v.bills.filter((x) => x.status === 'paid').slice(0, 25).map(billRow) : h('div', { class: 'empty', text: 'No bills yet.' })),
+    h('p', { class: 'muted tiny', style: { textAlign: 'center' }, text: `From your PC, updated ${ago(local.status().viewAt)}. Changes here are applied by MAYA on your PC at its next sync.` }));
+}
+
+function billSheet(x, pendingPaid) {
+  const { body, close } = sheet(x.provider || x.type);
+  const row = (k, val) => (val ? h('div', { class: 'spread', style: { padding: '6px 0', borderTop: '1px solid var(--line)' } }, h('span', { class: 'muted', text: k }), h('b', { text: val })) : null);
+  put(body, row('Type', x.type), row('Amount', `${money(x.amount, x.currency)} ${x.currency}`), row('Bill date', x.bill_date), row('Due', x.due_date), row('Period', x.period_from ? `${x.period_from} → ${x.period_to || ''}` : null),
+    row('Status', pendingPaid ? 'Paid (syncing)' : x.status === 'paid' ? `Paid ${x.paid_date || ''}${x.payment_label ? ` · ${x.payment_label}` : ''}` : x.overdue ? 'Overdue' : 'Unpaid'),
+    x.shared ? row('Your share', money(x.your_share, x.currency)) : null,
+    x.shared ? h('div', { class: 'card', style: { marginTop: '10px' } }, x.charges.map((c) => h('div', { class: 'spread', style: { padding: '6px 0' } },
+      h('div', {}, h('b', { class: 'small', text: c.tenant }), h('div', { class: 'muted tiny', text: `${c.share_pct}% = ${money(c.amount, x.currency)} · ${c.status}` })),
+      c.status === 'owed' ? h('button', { class: 'pillbtn', onclick: async () => { await api('home.shareSet', { id: c.id, status: 'received' }); close(); toast('Saved — your PC will apply it'); render(); } }, 'Received') : null))) : null,
+    x.status !== 'paid' && !pendingPaid ? h('button', { class: 'btn primary', style: { marginTop: '12px' }, onclick: () => { close(); paidSheet(x.id); } }, 'Mark paid') : null);
+}
+
+function paidSheet(id) {
+  const { body, close } = sheet('Mark bill paid');
+  let method = 'card';
+  const chips = h('div', { class: 'chips' });
+  const draw = () => chips.replaceChildren(...[['card', '💳', 'Card'], ['bank', '🏦', 'Bank'], ['autopay', '🔁', 'Auto-pay'], ['cash', '💵', 'Cash']].map(([v2, ic, l]) => h('button', { class: v2 === method ? 'on' : '', type: 'button', onclick: () => { method = v2; draw(); } }, ic, l)));
+  draw();
+  const d = h('input', { type: 'date', value: today(), max: today() });
+  put(body, chips, h('label', { class: 'field' }, 'Paid on', d),
+    h('button', { class: 'btn primary', onclick: async () => { await api('home.billPaid', { id, paidDate: d.value, paymentMethod: method }); close(); toast('Saved — your PC will apply it'); render(); } }, 'Mark paid'));
+}
+
+function rentSheet(v, tenantId) {
+  const t = v.tenants.find((x) => x.id === tenantId) || v.tenants[0];
+  if (!t) { toast('Add tenants in MAYA on your PC first'); return; }
+  const bal = v.balances.find((x) => x.id === t.id);
+  const owed = bal?.rent_months?.[0];
+  const { body, close } = sheet(`Rent from ${t.name}`);
+  const amt = h('input', { type: 'text', inputmode: 'decimal', value: owed ? owed.owed : (Number(t.rent) ? t.rent : ''), 'aria-label': 'Amount' });
+  const month = h('input', { type: 'month', value: owed ? owed.period : today().slice(0, 7) });
+  const err = h('p', { class: 'err' });
+  put(body, bal?.rent_months?.length ? h('p', { class: 'muted small', text: `Owed: ${bal.rent_months.map((x) => `${x.period} ${money(x.owed, t.currency)}`).join(', ')}` }) : null,
+    h('div', { class: 'amountin' }, amt, h('b', { text: t.currency })), h('label', { class: 'field' }, 'For month', month), err,
+    h('button', { class: 'btn primary', onclick: async () => {
+      err.textContent = '';
+      try { await api('home.rentAdd', { tenantId: t.id, amount: amt.value.trim(), period: month.value, paymentMethod: 'e-transfer' }); close(); toast('Saved — your PC will apply it'); render(); } catch (e) { err.textContent = e.message; }
+    } }, 'Record rent'));
+}
+
+function billAddSheet(v) {
+  const { body, close } = sheet('Add a bill');
+  let typeId = (v.types.find((t) => t.is_utility) || v.types[0]).id; let paid = false; let shared = false;
+  const types = h('div', { class: 'chips wrap' });
+  const drawTypes = () => types.replaceChildren(...v.types.map((t) => h('button', { class: t.id === typeId ? 'on' : '', type: 'button', onclick: () => { typeId = t.id; shared = !!t.is_utility && v.tenants.some((x) => x.active) && shared; drawTypes(); } }, BILL_ICON[t.name] || '🏠', t.name)));
+  drawTypes();
+  const amt = h('input', { type: 'text', inputmode: 'decimal', placeholder: '0.00', 'aria-label': 'Amount' });
+  const provider = h('input', { type: 'text', placeholder: 'Provider, e.g. Rogers' });
+  const billDate = h('input', { type: 'date', value: today(), max: today() });
+  const due = h('input', { type: 'date' });
+  const toggles = h('div', { class: 'chips' });
+  const drawToggles = () => toggles.replaceChildren(
+    h('button', { class: paid ? 'on' : '', type: 'button', onclick: () => { paid = !paid; drawToggles(); } }, paid ? '✅' : '⬜', 'Already paid'),
+    v.tenants.some((x) => x.active) ? h('button', { class: shared ? 'on' : '', type: 'button', onclick: () => { shared = !shared; drawToggles(); } }, shared ? '✅' : '⬜', 'Split with tenants') : null);
+  drawToggles();
+  const err = h('p', { class: 'err' });
+  put(body, types, h('div', { class: 'amountin' }, amt, h('b', { text: v.month.baseCurrency })), h('label', { class: 'field' }, 'Provider', provider),
+    h('div', { class: 'two' }, h('label', { class: 'field' }, 'Bill date', billDate), h('label', { class: 'field' }, 'Due date', due)), toggles, err,
+    h('button', { class: 'btn primary', onclick: async () => {
+      err.textContent = '';
+      try {
+        await api('home.billAdd', { typeId, amount: amt.value.trim(), currency: v.month.baseCurrency, provider: provider.value.trim(), billDate: billDate.value, dueDate: due.value || undefined, paid, shared, repeat: 'monthly' });
+        close(); toast('Saved — your PC will add it at its next sync'); render();
+      } catch (e) { err.textContent = e.message; }
+    } }, 'Save bill'),
+    h('p', { class: 'muted tiny', text: shared ? 'Your PC splits it using each tenant’s usual share.' : 'Set as a monthly bill. Change details on your PC.' }));
+  setTimeout(() => amt.focus(), 250);
 }
 
 function waitingForPc(title) {
@@ -365,6 +519,7 @@ function settingsSheet() {
   const { body, close } = sheet('Sync');
   const row = (k, v) => h('div', { class: 'spread', style: { padding: '7px 0', borderTop: '1px solid var(--line)' } }, h('span', { class: 'muted', text: k }), h('b', { text: v }));
   put(body,
+    row('Phone app', APP_VERSION), row('MAYA on PC', local._data()?.view?.appVersion || '—'),
     row('Repository', st.repo || '—'), row('Last sync', ago(st.lastSyncAt)), row('Waiting to send', String(st.pending)), row('PC figures from', st.viewAt ? ago(st.viewAt) : 'not yet'),
     st.lastError ? h('div', { class: 'alert', text: st.lastError }) : null,
     st.lastError && /rejected|permission|not found|not accessible/i.test(st.lastError) ? h('p', { class: 'muted small', text: 'The GitHub access key has probably expired or was changed. On your PC: MAYA → Home → iPhone app → Change key, then “Set up iPhone” and paste the new code here (Remove from this phone → set up again). Unsynced changes are lost when you remove, so copy them first.' }) : null,

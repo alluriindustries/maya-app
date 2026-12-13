@@ -48,8 +48,11 @@ export async function syncRound(data, cfg, { fetch = globalThis.fetch.bind(globa
   // 4. Results of loan payments recorded on the phone.
   const loanResults = [];
   const applied = Object.fromEntries((data.view?.appliedOps || []).map((o) => [o.uid, o]));
-  for (const [uid, p] of Object.entries(data.pendingLoanOps)) {
-    if (applied[uid] && !data.outbox.some((o) => o.uid === uid)) { loanResults.push({ ...p, ...applied[uid] }); delete data.pendingLoanOps[uid]; }
+  for (const bucket of ['pendingLoanOps', 'pendingHomeOps']) {
+    data[bucket] ||= {};
+    for (const [uid, p] of Object.entries(data[bucket])) {
+      if (applied[uid] && !data.outbox.some((o) => o.uid === uid)) { loanResults.push({ ...p, ...applied[uid] }); delete data[bucket][uid]; }
+    }
   }
   data.lastSyncAt = new Date().toISOString();
   data.lastError = null;

@@ -115,8 +115,9 @@ export function githubStore({ repo, token, fetch: f = globalThis.fetch.bind(glob
       return td.decode(b64decode(r.json.content));
     },
     /** Create or replace a file. Pass sha to replace. Retries once on a concurrent-update conflict. */
-    async write(path, text, message, sha = undefined) {
-      const body = { message, content: b64encode(te.encode(text)), ...(sha ? { sha } : {}), ...(br ? { branch: br } : {}) };
+    async write(path, text, message, sha = undefined) { return this.writeBytes(path, te.encode(text), message, sha); },
+    async writeBytes(path, bytes, message, sha = undefined) {
+      const body = { message, content: b64encode(bytes), ...(sha ? { sha } : {}), ...(br ? { branch: br } : {}) };
       let r = await call('PUT', `/contents/${path.split('/').map(encodeURIComponent).join('/')}`, body);
       if (r.status === 409 || r.status === 422) {
         await new Promise((res) => setTimeout(res, 800));
@@ -125,6 +126,11 @@ export function githubStore({ repo, token, fetch: f = globalThis.fetch.bind(glob
       }
       if (r.status !== 200 && r.status !== 201) throw new SyncError('http', `GitHub returned HTTP ${r.status} saving ${path}: ${r.json?.message || ''}`, r.status);
       return r.json.content?.sha;
+    },
+    async remove(path, sha, message = 'MAYA: remove file') {
+      const r = await call('DELETE', `/contents/${path.split('/').map(encodeURIComponent).join('/')}`, { message, sha, ...(br ? { branch: br } : {}) });
+      if (r.status !== 200 && r.status !== 404) throw new SyncError('http', `GitHub returned HTTP ${r.status} removing ${path}`, r.status);
+      return true;
     },
   };
 }

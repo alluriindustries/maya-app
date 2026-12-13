@@ -119,3 +119,19 @@ button { cursor: pointer; }
 .steps { text-align: left; padding-left: 20px; margin: 12px 0; line-height: 1.5; }
 .steps li { margin-bottom: 10px; }
 .steps .btn { margin-top: 8px; }
+
+/* 0.4.5: job lists, bills */
+button.stat.tap { text-align: left; border: 0; font: inherit; color: inherit; cursor: pointer; width: 100%; }
+.jl { border-top: 1px solid var(--line); }
+.jl:first-child { border-top: 0; }
+.jl-head { width: 100%; display: grid; grid-template-columns: 16px 1fr auto; gap: 8px; align-items: center; padding: 12px 2px; background: none; border: 0; font: inherit; color: inherit; text-align: left; }
+.jl-head .chev { color: var(--muted); }
+.jl-t { display: grid; min-width: 0; } .jl-t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jl.open { padding-bottom: 12px; }
+.jl > * + * { margin-top: 8px; }
+.kvs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.posttext { white-space: pre-wrap; background: #f8f7fc; border: 1px solid var(--line); border-radius: 14px; padding: 12px; font-size: 14px; line-height: 1.45; max-height: 50vh; overflow: auto; }
+.row.wrap { flex-wrap: wrap; gap: 8px; }
+.btn.sm { padding: 9px 14px; font-size: 14px; width: auto; }
+.chips.wrap { flex-wrap: wrap; }
+.hero.bills { background: linear-gradient(135deg, #0ea5e9, #6366f1); }
