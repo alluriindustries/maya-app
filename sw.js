@@ -1,6 +1,6 @@
 // Offline support: the app's own files are cached so MAYA opens with no network. Data lives in IndexedDB.
 // GitHub API calls are never cached. A new VERSION replaces the cache on the next launch.
-const VERSION = 'maya-pwa-0.4.5';
+const VERSION = 'maya-pwa-0.4.6';
 const FILES = ['./', 'index.html', 'app.js', 'app.css', 'local-api.mjs', 'logic.mjs', 'phone-sync.mjs', 'sync-core.mjs', 'db.mjs', 'version.mjs', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => {
