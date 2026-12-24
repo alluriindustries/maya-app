@@ -141,4 +141,4 @@ export function cashSummary(data) {
   return { wallets, untracked: Object.values(untrackedMap).map((u) => ({ currency: u.currency, count: u.count, spent: fmtPlain(u.n, u.currency) })) };
 }
 
-export const emptyData = () => ({ expenses: {}, cash: {}, tombstones: {}, outbox: [], seen: {}, view: null, pendingLoanOps: {}, pendingHomeOps: {} });
+export const emptyData = () => ({ expenses: {}, cash: {}, tombstones: {}, outbox: [], seen: {}, view: null, pendingLoanOps: {}, pendingHomeOps: {}, pendingTodoOps: {} });

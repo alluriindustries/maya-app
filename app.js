@@ -35,7 +35,7 @@ local.on((e) => {
     syncState.state = e.state; syncState.error = e.error || null;
     drawSyncChip();
     if (e.state === 'ok') {
-      for (const r of e.result.loanResults || []) toast(r.kind ? `${r.text}: ${r.ok ? 'saved on your PC' : `not saved (${r.message})`}` : r.ok ? `Payment for ${r.loanName} recorded on your PC` : `Payment for ${r.loanName} was not recorded: ${r.message}`);
+      for (const r of (e.result.loanResults || []).filter((x) => !(x.todo && x.ok))) toast(r.todo ? `${r.text}: not saved on your PC (${r.message})` : r.kind ? `${r.text}: ${r.ok ? 'saved on your PC' : `not saved (${r.message})`}` : r.ok ? `Payment for ${r.loanName} recorded on your PC` : `Payment for ${r.loanName} was not recorded: ${r.message}`);
       if (e.result.changed || e.result.viewUpdated || (e.result.loanResults || []).length) render(true);
     }
   }
@@ -65,6 +65,7 @@ const P = {
   loans: 'M3 10l9-6 9 6M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18',
   jobs: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16',
   bills: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3',
+  todo: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
   back: 'M15 18l-6-6 6-6', chev: 'M9 6l6 6-6 6', refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
 };
 const ico = (d, size = 22) => h('svg', { viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, h('path', { d }));
@@ -75,7 +76,7 @@ const state = { tab: 'home', month: today().slice(0, 7), settings: null, cats: [
 function shell(content) {
   const tab = (id, label, d) => h('button', { class: `tab ${state.tab === id ? 'on' : ''}`, onclick: () => go(id), 'aria-label': label }, ico(d), label);
   clear(app).append(h('div', { class: 'page' }, content),
-    h('nav', { class: 'tabs' }, tab('home', 'Home', P.home), tab('bills', 'Bills', P.bills),
+    h('nav', { class: 'tabs' }, tab('home', 'Home', P.home), tab('todo', 'To-do', P.todo), tab('bills', 'Bills', P.bills),
       h('button', { class: 'fab', 'aria-label': 'Add expense', onclick: () => addExpense() }, '+'),
       tab('loans', 'Loans', P.loans), tab('jobs', 'Jobs', P.jobs)));
 }
@@ -90,6 +91,7 @@ async function render(quiet = false) {
     else if (state.tab === 'report') shell(await reportView());
     else if (state.tab === 'loans') shell(await loansView());
     else if (state.tab === 'bills') shell(await billsView());
+    else if (state.tab === 'todo') shell(await todoView());
     else shell(await jobsView());
   } catch (e) { if (e.message !== 'unpaired') shell(h('div', { class: 'card', style: { marginTop: '40px' } }, h('p', { class: 'err', text: e.message }), h('button', { class: 'btn light', onclick: render }, 'Try again'))); }
 }
@@ -439,6 +441,51 @@ function waitingForPc(title) {
 }
 
 // ---------------------------------------------------------------- Add / edit expense
+// ---------------------------------------------------------------- To-do
+const TD_PC = { 1: '#ef4444', 2: '#f59e0b', 3: '#3b82f6', 4: '#94a3b8' };
+async function todoView() {
+  let v;
+  try { v = await api('todo.view'); } catch (e) { return h('div', {}, h('div', { class: 'bar' }, h('h1', { text: 'To-do' })), h('div', { class: 'card' }, h('div', { class: 'empty', text: e.message }))); }
+  const t0 = v.today;
+  const addDays = (d, n) => { const x = new Date(`${d}T12:00:00`); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+  const label = (d) => (d === t0 ? 'Today' : d === addDays(t0, 1) ? 'Tomorrow' : new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }));
+  const t12 = (t) => { if (!t) return ''; const [a, b] = t.split(':').map(Number); return `${((a + 11) % 12) + 1}${b ? `:${String(b).padStart(2, '0')}` : ''} ${a < 12 ? 'am' : 'pm'}`; };
+  const byDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || (a.time || '99').localeCompare(b.time || '99') || a.priority - b.priority;
+  const tasks = v.tasks.slice().sort(byDue);
+  const overdue = tasks.filter((t) => t.due && t.due < t0); const today = tasks.filter((t) => t.due === t0);
+  const soon = tasks.filter((t) => t.due && t.due > t0 && t.due <= addDays(t0, 7)); const later = tasks.filter((t) => !t.due || t.due > addDays(t0, 7));
+  const doneN = v.done.length; const total = doneN + overdue.length + today.length;
+  const item = (t) => h('div', { class: 'item td-item', style: { borderLeft: `4px solid ${t.project?.color || '#cbd5e1'}` } },
+    h('button', { class: 'td-chk', 'aria-label': `Complete: ${t.title}`, style: { borderColor: TD_PC[t.priority] || '#94a3b8' }, onclick: async () => { await api('todo.done', { uid: t.uid, title: t.title }); toast(t.repeat ? 'Done · your PC moves it to the next date' : 'Done'); render(true); } }),
+    h('button', { class: 'td-body', onclick: () => todoSheet(t, label, t12) },
+      h('div', { class: 't', text: t.title }),
+      h('div', { class: 'muted', text: [t.due ? `${label(t.due)}${t.time ? ` · ${t12(t.time)}` : ''}` : '', t.repeatLabel ? `↻ ${t.repeatLabel}` : '', t.subtasks?.total ? `☐ ${t.subtasks.done}/${t.subtasks.total}` : '', t.project?.name, t.waiting ? 'waiting to sync' : ''].filter(Boolean).join(' · ') })));
+  const section = (title, list, color) => (list.length ? h('div', { class: 'card td-card' }, h('div', { class: 'td-h', style: { color } }, `${title} · ${list.length}`), list.map(item)) : null);
+  const input = h('input', { type: 'text', placeholder: 'Add a task… “Call bank tomorrow 11am #Personal”', 'aria-label': 'Add a task', enterkeyhint: 'done' });
+  const add = async () => { if (!input.value.trim()) return; await api('todo.add', { text: input.value }); input.value = ''; toast('Added — your PC reads the date and sorts it'); render(true); };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+  return h('div', {},
+    h('div', { class: 'bar' }, h('h1', { text: 'To-do' }), syncChipEl()),
+    h('div', { class: 'card td-progress' }, h('div', { class: 'row' }, h('b', { text: 'Today' }), h('span', { class: 'muted', style: { marginLeft: 'auto' }, text: `${doneN} of ${total} done` })),
+      h('div', { class: 'td-bar' }, h('div', { style: { width: `${total ? Math.round((doneN / total) * 100) : 0}%` } }))),
+    h('div', { class: 'card td-add' }, h('div', { class: 'row' }, input, h('button', { class: 'td-plus', 'aria-label': 'Add task', onclick: add }, '+'))),
+    v.adding.length ? h('div', { class: 'card td-card' }, h('div', { class: 'td-h', text: 'Waiting for your PC' }), v.adding.map((a) => h('div', { class: 'item' }, h('div', { class: 't', text: a.title })))) : null,
+    section('Overdue', overdue, '#dc2626'), section('Today', today, '#2563eb'), section('Next 7 days', soon, '#7c3aed'), section('Later and no date', later, '#64748b'),
+    !overdue.length && !today.length ? h('div', { class: 'card' }, h('div', { class: 'empty', text: 'Nothing left for today.' })) : null,
+    v.done.length ? h('div', { class: 'card td-card' }, h('div', { class: 'td-h', text: `Done today · ${v.done.length}` }), v.done.map((t) => h('div', { class: 'item td-done' }, h('div', { class: 't', text: t.title })))) : null);
+}
+function todoSheet(t, label, t12) {
+  const { body, close } = sheet(t.title);
+  put(body,
+    h('p', { class: 'muted', text: [t.due ? `Due ${label(t.due)}${t.time ? ` at ${t12(t.time)}` : ''}` : 'No date', t.repeatLabel, t.project?.name || 'Inbox', `Priority ${t.priority}`].filter(Boolean).join(' · ') }),
+    t.notes ? h('p', { text: t.notes }) : null,
+    t.subtaskList?.length ? h('div', { class: 'card' }, t.subtaskList.map((s) => h('div', { class: 'item' }, h('span', { text: s.done ? '☑' : '☐' }), h('span', { text: s.title })))) : null,
+    h('div', { class: 'row wrap' },
+      h('button', { class: 'btn primary', onclick: async () => { await api('todo.done', { uid: t.uid, title: t.title }); close(); toast('Done'); render(true); } }, 'Done'),
+      h('button', { class: 'btn light', onclick: async () => { await api('todo.snooze', { uid: t.uid, title: t.title }); close(); toast('Moved to tomorrow'); render(true); } }, 'Move to tomorrow')),
+    h('p', { class: 'muted', text: 'Edit details, subtasks and reminders on your PC.' }));
+}
+
 function sheet(title) {
   const body = h('div');
   const close = () => { scrim.remove(); document.removeEventListener('keydown', onKey); };

@@ -178,6 +178,25 @@ export function createLocalApi({ load, save, fetch }) {
       return queueHome({ t: 'home.rent', input: { tenantId: t.id, amount: String(p.amount).trim(), period: p.period, date: p.date || today(), paymentMethod: p.paymentMethod || undefined } },
         { text: `Rent from ${t.name} for ${p.period}: ${p.amount} ${t.currency}`, kind: 'rent', tenantId: t.id, period: p.period });
     },
+    // To-do: the PC's open tasks; changes made here are queued and applied by the PC (once), which reads the words.
+    'todo.view': () => {
+      const v = view().todo || fail('Update MAYA on your PC to see To-do on the phone.');
+      const pend = Object.values(data.pendingTodoOps || {});
+      const gone = new Set(pend.filter((p) => p.kind === 'done').map((p) => p.taskUid));
+      const snoozed = new Set(pend.filter((p) => p.kind === 'snooze').map((p) => p.taskUid));
+      const tmr = (() => { const d = new Date(); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
+      const tasks = v.tasks.filter((t) => !gone.has(t.uid)).map((t) => (snoozed.has(t.uid) ? { ...t, due: tmr, waiting: true } : t));
+      const doneHere = v.tasks.filter((t) => gone.has(t.uid)).map((t) => ({ ...t, done: true, waiting: true }));
+      return { today: today(), tasks, done: [...doneHere, ...(v.doneToday || []), ...(v.loggedToday || []).map((l) => ({ title: l.title, done: true, repeatLabel: 'Repeating' }))],
+        adding: pend.filter((p) => p.kind === 'add').map((p) => ({ uid: p.uid, title: p.text })), projects: v.projects || [], generatedAt: data.view.generatedAt };
+    },
+    'todo.add': (p) => {
+      const text = String(p.text || '').trim().slice(0, 500);
+      if (!text) fail('Type a task');
+      return queueTodo({ t: 'todo.add', text }, { kind: 'add', text });
+    },
+    'todo.done': (p) => queueTodo({ t: 'todo.done', taskUid: String(p.uid) }, { kind: 'done', taskUid: String(p.uid), text: p.title || 'Task' }),
+    'todo.snooze': (p) => queueTodo({ t: 'todo.snooze', taskUid: String(p.uid) }, { kind: 'snooze', taskUid: String(p.uid), text: p.title || 'Task' }),
     'home.shareSet': (p) => queueHome({ t: 'home.share', chargeId: Number(p.id), status: p.status }, { text: `Tenant share marked ${p.status}`, kind: 'share', chargeId: Number(p.id), status: p.status }),
   };
 
@@ -185,6 +204,14 @@ export function createLocalApi({ load, save, fetch }) {
     const uid = `ph${randomId(12)}`;
     data.pendingHomeOps ||= {};
     data.pendingHomeOps[uid] = { uid, ...info, loanName: info.text, createdAt: stamp() };
+    queue({ uid, ...op });
+    return done({ queued: true });
+  }
+
+  function queueTodo(op, info) {
+    const uid = `ph${randomId(12)}`;
+    data.pendingTodoOps ||= {};
+    data.pendingTodoOps[uid] = { uid, todo: true, ...info, createdAt: stamp() };
     queue({ uid, ...op });
     return done({ queued: true });
   }
