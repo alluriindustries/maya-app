@@ -4,6 +4,7 @@ import { createLocalApi } from './local-api.mjs';
 import { kvGet, kvSet, persist } from './db.mjs';
 import { APP_VERSION } from './version.mjs';
 import { soundAdd, soundDone, soundsOn, setSounds } from './sounds.mjs';
+import { ledgerPhoneView as ledgerScreen, cad } from './ledger.mjs';
 const app = document.getElementById('app');
 const sheetRoot = document.getElementById('sheet-root');
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -95,6 +96,7 @@ async function render(quiet = false) {
     else if (state.tab === 'bills') shell(await billsView());
     else if (state.tab === 'todo') shell(await todoView());
     else if (state.tab === 'networth') shell(await networthView());
+    else if (state.tab === 'ledger') shell(await ledgerScreen({ h, api, go, ico, P, syncChipEl, addPill, sheet, put, soundAdd, toast, render }));
     else shell(await jobsView());
   } catch (e) { if (e.message !== 'unpaired') shell(h('div', { class: 'card', style: { marginTop: '40px' } }, h('p', { class: 'err', text: e.message }), h('button', { class: 'btn light', onclick: render }, 'Try again'))); }
 }
@@ -231,6 +233,8 @@ async function loansView() {
         ov.counts.overdue ? h('span', { class: 'badge red', text: `${ov.counts.overdue} overdue` }) : null)),
     rem.length ? [h('div', { class: 'sec' }, h('b', { text: 'Reminders' })), h('div', { class: 'card' }, rem.slice(0, 6).map((r) => h('div', { class: 'item' },
       h('div', { class: 'cat', style: { background: r.severity === 'high' ? '#ffe4e6' : '#f1ebff' } }, r.severity === 'high' ? '⚠️' : '🔔'), h('div', { class: 'small', text: r.text }))))] : null,
+    local._data()?.view?.ledger ? h('div', { class: 'insight', onclick: () => go('ledger') }, h('span', { text: '🔒' }), h('div', { class: 'small' }, h('div', { class: 'muted tiny', text: 'Private ledger' }),
+      h('b', { text: `${cad(local._data().view.ledger.owing)} owing` })), h('button', { class: 'pillbtn' }, 'Open')) : null,
     h('div', { class: 'sec' }, h('b', { text: 'Your loans' })),
     active.length ? active.map((l, i) => {
       const paid = l.principalPaid; const pct = Math.min(100, Math.round((paid / Math.max(1, paid + l.principal)) * 100));

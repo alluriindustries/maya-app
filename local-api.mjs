@@ -224,6 +224,29 @@ export function createLocalApi({ load, save, fetch }) {
       queue({ uid, t: 'networth.add', input });
       return done({ queued: true });
     },
+    // Private ledger: the PC's copy; entries added here are queued and added by the PC (once).
+    'ledger.view': () => {
+      const v = view().ledger || fail('Update MAYA on your PC to see the private ledger on the phone.');
+      return { ...v, adding: Object.values(data.pendingLedgerOps || {}), generatedAt: data.view.generatedAt };
+    },
+    'ledger.add': (p) => {
+      if (!['borrowed', 'paid'].includes(p.kind)) fail('Choose Borrowed or Paid back');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(p.date || '')) fail('Choose the date');
+      const currency = String(p.currency || 'CAD').toUpperCase();
+      const amount = String(p.amount || '').trim().replace(/,/g, '');
+      if (!/^\d{1,12}(\.\d{1,2})?$/.test(amount) || !(Number(amount) > 0)) fail('Enter the amount, like 3000 or 250.50');
+      const input = { kind: p.kind, date: p.date, currency, amount, note: String(p.note || '').trim().slice(0, 300) || undefined };
+      if (currency !== 'CAD') {
+        const rate = String(p.rate || '').trim().replace(/,/g, '');
+        if (!/^\d{1,9}(\.\d{1,8})?$/.test(rate) || !(Number(rate) > 0)) fail(`Enter the rate you agreed for ${currency}`);
+        Object.assign(input, { rate, rateDir: p.rateDir === 'cad_per_unit' ? 'cad_per_unit' : 'units_per_cad' });
+      }
+      const uid = `ph${randomId(12)}`;
+      data.pendingLedgerOps ||= {};
+      data.pendingLedgerOps[uid] = { uid, todo: true, kind: p.kind, date: p.date, amount, currency, createdAt: stamp() };
+      queue({ uid, t: 'ledger.add', input });
+      return done({ queued: true });
+    },
     'home.shareSet': (p) => queueHome({ t: 'home.share', chargeId: Number(p.id), status: p.status }, { text: `Tenant share marked ${p.status}`, kind: 'share', chargeId: Number(p.id), status: p.status }),
   };
 
