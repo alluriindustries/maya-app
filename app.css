@@ -161,3 +161,7 @@ button.stat.tap { text-align: left; border: 0; font: inherit; color: inherit; cu
 .nwcat summary::-webkit-details-marker { display: none; }
 .nwsw { width: 12px; height: 12px; border-radius: 3px; flex: none; } .nwl { flex: 1; } .nwr { text-align: right; font-weight: 600; }
 .page { padding-bottom: 170px; }
+.nw3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 4px; }
+.nw3c { background: #fff; border-radius: 14px; padding: 10px; border: 1.5px solid var(--line); min-width: 0; }
+.nw3c b { display: block; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nw3-INR { border-color: #fdba74; } .nw3-USD { border-color: #86efac; } .nw3-CAD { border-color: #fda4af; }

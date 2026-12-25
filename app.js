@@ -495,6 +495,7 @@ const nwMoney = (x, short = false) => {
   if (!x) return '—';
   const n = Number(x.fmt);
   if (short && x.currency === 'INR' && Math.abs(n) >= 1e5) return Math.abs(n) >= 1e7 ? `₹${(n / 1e7).toFixed(2)} Cr` : `₹${(n / 1e5).toFixed(1)} L`;
+  if (short && Math.abs(n) >= 1e4) { try { return new Intl.NumberFormat('en-CA', { style: 'currency', currency: x.currency, notation: 'compact', maximumFractionDigits: 1 }).format(n); } catch { /* fall through */ } }
   try { return new Intl.NumberFormat(x.currency === 'INR' ? 'en-IN' : undefined, { style: 'currency', currency: x.currency, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(n); } catch { return `${n} ${x.currency}`; }
 };
 async function networthView() {
@@ -506,6 +507,8 @@ async function networthView() {
     h('div', { class: 'card nwhero' }, h('div', { class: 'muted small', text: 'Total of everything you own' }), h('div', { class: 'nwbig', text: nwMoney(v.total) }),
       v.change ? h('div', { class: 'small', style: { color: v.change.assets.minor >= 0 ? '#16a34a' : '#dc2626' }, text: `${v.change.assets.minor >= 0 ? '▲' : '▼'} ${nwMoney({ ...v.change.assets, fmt: String(Math.abs(Number(v.change.assets.fmt))) }, true)} since last month` }) : null,
       h('div', { class: 'spread nwnet' }, h('span', { class: 'muted', text: 'Net worth after loans' }), h('b', { text: nwMoney(v.net) }))),
+    (v.multi || []).some((x) => !x.unavailable) ? h('div', { class: 'nw3' }, v.multi.filter((x) => !x.unavailable).map((x) => h('div', { class: `nw3c nw3-${x.currency}` },
+      h('div', { class: 'tiny muted', text: x.currency }), h('b', { text: nwMoney(x.total, true) }), h('div', { class: 'tiny muted', text: `net ${nwMoney(x.net, true)}` })))) : null,
     kinds.length ? h('div', { class: 'nwbar' }, kinds.map((k) => h('div', { style: { width: `${k.share}%`, background: k.color } }))) : null,
     v.adding.length ? h('div', { class: 'card td-card' }, h('div', { class: 'td-h', text: 'Waiting for your PC' }), v.adding.map((a) => h('div', { class: 'item' }, h('div', { class: 't', text: a.name })))) : null,
     v.needsRate.length ? h('div', { class: 'alert', text: `Enter today’s ${v.needsRate.join(' and ')} price per gram in MAYA on your PC to value it.` }) : null,

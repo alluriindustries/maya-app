@@ -1,2 +1,2 @@
 // Version of the iPhone app files. Kept equal to the desktop version (checked by the tests).
-export const APP_VERSION = '0.8.0';
+export const APP_VERSION = '0.9.0';
