@@ -3,6 +3,7 @@
 import { createLocalApi } from './local-api.mjs';
 import { kvGet, kvSet, persist } from './db.mjs';
 import { APP_VERSION } from './version.mjs';
+import { soundAdd, soundDone, soundsOn, setSounds } from './sounds.mjs';
 const app = document.getElementById('app');
 const sheetRoot = document.getElementById('sheet-root');
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -66,6 +67,7 @@ const P = {
   jobs: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16',
   bills: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3',
   todo: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
+  plus: 'M12 5v14M5 12h14', worth: 'M3 17l6-6 4 4 8-8M15 7h6v6',
   back: 'M15 18l-6-6 6-6', chev: 'M9 6l6 6-6 6', refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
 };
 const ico = (d, size = 22) => h('svg', { viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, h('path', { d }));
@@ -92,6 +94,7 @@ async function render(quiet = false) {
     else if (state.tab === 'loans') shell(await loansView());
     else if (state.tab === 'bills') shell(await billsView());
     else if (state.tab === 'todo') shell(await todoView());
+    else if (state.tab === 'networth') shell(await networthView());
     else shell(await jobsView());
   } catch (e) { if (e.message !== 'unpaired') shell(h('div', { class: 'card', style: { marginTop: '40px' } }, h('p', { class: 'err', text: e.message }), h('button', { class: 'btn light', onclick: render }, 'Try again'))); }
 }
@@ -148,7 +151,9 @@ async function homeView() {
   const older = pcV && newerVersion(pcV, APP_VERSION) ? h('div', { class: 'alert', onclick: () => location.reload() }, `MAYA on your PC is ${pcV}; this phone app is ${APP_VERSION}. Tap to load the latest phone app.`) : null;
   const problem = st.lastError ? h('div', { class: 'alert', onclick: () => settingsSheet() }, `Sync problem: ${st.lastError} Tap for help.`) : null;
   const firstRun = !st.viewAt ? h('div', { class: 'insight' }, h('span', { text: '💻' }), h('div', { class: 'small', text: 'Loans and job stats appear after MAYA on your PC syncs once. Expenses and cash work already.' })) : null;
-  return h('div', {}, hero, older, problem, firstRun, stats, cashCard, insight,
+  const nw = local._data()?.view?.networth;
+  const nwCard = nw ? h('div', { class: 'insight', onclick: () => go('networth') }, h('span', { text: '📈' }), h('div', { class: 'small' }, h('div', { class: 'muted tiny', text: 'Net worth' }), h('b', { style: { fontSize: '18px' }, text: nwMoney(nw.net) })), h('button', { class: 'pillbtn' }, 'View')) : null;
+  return h('div', {}, hero, older, problem, firstRun, stats, nwCard, cashCard, insight,
     h('div', { class: 'sec' }, h('b', { text: 'Recent expenses' }), h('button', { class: 'linkbtn', onclick: () => go('report') }, 'See report')),
     h('div', { class: 'card' }, expenseList(list.rows, true)));
 }
@@ -456,23 +461,83 @@ async function todoView() {
   const soon = tasks.filter((t) => t.due && t.due > t0 && t.due <= addDays(t0, 7)); const later = tasks.filter((t) => !t.due || t.due > addDays(t0, 7));
   const doneN = v.done.length; const total = doneN + overdue.length + today.length;
   const item = (t) => h('div', { class: 'item td-item', style: { borderLeft: `4px solid ${t.project?.color || '#cbd5e1'}` } },
-    h('button', { class: 'td-chk', 'aria-label': `Complete: ${t.title}`, style: { borderColor: TD_PC[t.priority] || '#94a3b8' }, onclick: async () => { await api('todo.done', { uid: t.uid, title: t.title }); toast(t.repeat ? 'Done · your PC moves it to the next date' : 'Done'); render(true); } }),
+    h('button', { class: 'td-chk', 'aria-label': `Complete: ${t.title}`, style: { borderColor: TD_PC[t.priority] || '#94a3b8' }, onclick: async () => { await api('todo.done', { uid: t.uid, title: t.title }); soundDone(); toast(t.repeat ? 'Done · your PC moves it to the next date' : 'Done'); render(true); } }),
     h('button', { class: 'td-body', onclick: () => todoSheet(t, label, t12) },
       h('div', { class: 't', text: t.title }),
       h('div', { class: 'muted', text: [t.due ? `${label(t.due)}${t.time ? ` · ${t12(t.time)}` : ''}` : '', t.repeatLabel ? `↻ ${t.repeatLabel}` : '', t.subtasks?.total ? `☐ ${t.subtasks.done}/${t.subtasks.total}` : '', t.project?.name, t.waiting ? 'waiting to sync' : ''].filter(Boolean).join(' · ') })));
   const section = (title, list, color) => (list.length ? h('div', { class: 'card td-card' }, h('div', { class: 'td-h', style: { color } }, `${title} · ${list.length}`), list.map(item)) : null);
-  const input = h('input', { type: 'text', placeholder: 'Add a task… “Call bank tomorrow 11am #Personal”', 'aria-label': 'Add a task', enterkeyhint: 'done' });
-  const add = async () => { if (!input.value.trim()) return; await api('todo.add', { text: input.value }); input.value = ''; toast('Added — your PC reads the date and sorts it'); render(true); };
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+  const sound = h('button', { class: 'chip', 'aria-pressed': String(soundsOn()), onclick: () => { setSounds(!soundsOn()); if (soundsOn()) soundDone(); render(true); } }, soundsOn() ? 'Sounds on' : 'Sounds off');
   return h('div', {},
     h('div', { class: 'bar' }, h('h1', { text: 'To-do' }), syncChipEl()),
     h('div', { class: 'card td-progress' }, h('div', { class: 'row' }, h('b', { text: 'Today' }), h('span', { class: 'muted', style: { marginLeft: 'auto' }, text: `${doneN} of ${total} done` })),
       h('div', { class: 'td-bar' }, h('div', { style: { width: `${total ? Math.round((doneN / total) * 100) : 0}%` } }))),
-    h('div', { class: 'card td-add' }, h('div', { class: 'row' }, input, h('button', { class: 'td-plus', 'aria-label': 'Add task', onclick: add }, '+'))),
     v.adding.length ? h('div', { class: 'card td-card' }, h('div', { class: 'td-h', text: 'Waiting for your PC' }), v.adding.map((a) => h('div', { class: 'item' }, h('div', { class: 't', text: a.title })))) : null,
     section('Overdue', overdue, '#dc2626'), section('Today', today, '#2563eb'), section('Next 7 days', soon, '#7c3aed'), section('Later and no date', later, '#64748b'),
     !overdue.length && !today.length ? h('div', { class: 'card' }, h('div', { class: 'empty', text: 'Nothing left for today.' })) : null,
-    v.done.length ? h('div', { class: 'card td-card' }, h('div', { class: 'td-h', text: `Done today · ${v.done.length}` }), v.done.map((t) => h('div', { class: 'item td-done' }, h('div', { class: 't', text: t.title })))) : null);
+    v.done.length ? h('div', { class: 'card td-card' }, h('div', { class: 'td-h', text: `Done today · ${v.done.length}` }), v.done.map((t) => h('div', { class: 'item td-done' }, h('div', { class: 't', text: t.title })))) : null,
+    h('div', { class: 'row', style: { justifyContent: 'center', marginTop: '6px' } }, sound),
+    addPill(todoAddSheet));
+}
+/** The + Add button at the lower right, above the tab bar. */
+const addPill = (onclick) => h('button', { class: 'addpill', onclick }, ico(P.plus, 20), 'Add');
+function todoAddSheet() {
+  const { body, close } = sheet('Add');
+  const input = h('input', { type: 'text', 'aria-label': 'Task', enterkeyhint: 'done', class: 'addin' });
+  const add = async () => { if (!input.value.trim()) { input.focus(); return; } await api('todo.add', { text: input.value }); soundAdd(); close(); toast('Added'); render(true); };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+  put(body, input, h('button', { class: 'btn primary', style: { width: '100%', marginTop: '12px' }, onclick: add }, 'Add'));
+  setTimeout(() => input.focus(), 60);
+}
+
+// ---------------------------------------------------------------- Net worth
+const NW_KINDS = [['property', 'Property & land'], ['house', 'House'], ['vehicle', 'Vehicles'], ['gold', 'Gold'], ['silver', 'Silver'], ['fd', 'Fixed deposits'], ['invest', 'Investments'], ['trade', 'Trading'], ['cash', 'Cash & bank'], ['other', 'Other']];
+const nwMoney = (x, short = false) => {
+  if (!x) return '—';
+  const n = Number(x.fmt);
+  if (short && x.currency === 'INR' && Math.abs(n) >= 1e5) return Math.abs(n) >= 1e7 ? `₹${(n / 1e7).toFixed(2)} Cr` : `₹${(n / 1e5).toFixed(1)} L`;
+  try { return new Intl.NumberFormat(x.currency === 'INR' ? 'en-IN' : undefined, { style: 'currency', currency: x.currency, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(n); } catch { return `${n} ${x.currency}`; }
+};
+async function networthView() {
+  let v;
+  const bar = h('div', { class: 'bar' }, h('button', { class: 'chip', 'aria-label': 'Back', onclick: () => go('home') }, ico(P.back, 16)), h('h1', { text: 'Net worth' }), syncChipEl());
+  try { v = await api('networth.view'); } catch (e) { return h('div', {}, bar, h('div', { class: 'card' }, h('div', { class: 'empty', text: e.message }))); }
+  const kinds = v.kinds.slice().sort((a, b) => b.share - a.share);
+  return h('div', {}, bar,
+    h('div', { class: 'card nwhero' }, h('div', { class: 'muted small', text: 'Total of everything you own' }), h('div', { class: 'nwbig', text: nwMoney(v.total) }),
+      v.change ? h('div', { class: 'small', style: { color: v.change.assets.minor >= 0 ? '#16a34a' : '#dc2626' }, text: `${v.change.assets.minor >= 0 ? '▲' : '▼'} ${nwMoney({ ...v.change.assets, fmt: String(Math.abs(Number(v.change.assets.fmt))) }, true)} since last month` }) : null,
+      h('div', { class: 'spread nwnet' }, h('span', { class: 'muted', text: 'Net worth after loans' }), h('b', { text: nwMoney(v.net) }))),
+    kinds.length ? h('div', { class: 'nwbar' }, kinds.map((k) => h('div', { style: { width: `${k.share}%`, background: k.color } }))) : null,
+    v.adding.length ? h('div', { class: 'card td-card' }, h('div', { class: 'td-h', text: 'Waiting for your PC' }), v.adding.map((a) => h('div', { class: 'item' }, h('div', { class: 't', text: a.name })))) : null,
+    v.needsRate.length ? h('div', { class: 'alert', text: `Enter today’s ${v.needsRate.join(' and ')} price per gram in MAYA on your PC to value it.` }) : null,
+    h('div', { class: 'card' }, kinds.length ? kinds.map((k) => h('details', { class: 'nwcat' },
+      h('summary', {}, h('span', { class: 'nwsw', style: { background: k.color } }), h('span', { class: 'nwl' }, k.label, h('span', { class: 'muted tiny', text: ` · ${k.count}` })), h('span', { class: 'nwr' }, nwMoney(k.total, true), h('span', { class: 'muted tiny', text: ` ${Math.round(k.share)}%` }))),
+      v.items.filter((x) => x.kind === k.kind).map((x) => h('div', { class: 'item' }, h('div', { style: { minWidth: 0, flex: 1 } }, h('div', { class: 't', text: x.name }), h('div', { class: 'muted tiny', text: x.detail })), h('b', { text: nwMoney(x.inBase) }))))) : h('div', { class: 'empty', text: 'Nothing yet. Tap + Add, or add things in MAYA on your PC.' })),
+    h('p', { class: 'muted tiny', style: { textAlign: 'center' }, text: 'Edit values and gold/silver prices on your PC.' }),
+    addPill(networthAddSheet));
+}
+function networthAddSheet() {
+  const { body, close } = sheet('Add');
+  let kind = 'gold'; let purity = 22;
+  const chips = h('div', { class: 'chips' }); const form = h('div'); const err = h('p', { class: 'err' });
+  const f = {};
+  const inp = (k, label, type = 'text', mode) => { f[k] = h('input', { type, inputmode: mode, 'aria-label': label, placeholder: label }); return h('label', { class: 'lbl' }, h('span', { class: 'muted small', text: label }), f[k]); };
+  const draw = () => {
+    chips.replaceChildren(...NW_KINDS.map(([k, l]) => h('button', { class: `chipbtn ${k === kind ? 'on' : ''}`, onclick: () => { kind = k; purity = k === 'gold' ? 22 : 999; draw(); } }, l)));
+    for (const k of Object.keys(f)) delete f[k];
+    const parts = [inp('name', 'Name')];
+    if (kind === 'gold' || kind === 'silver') {
+      parts.push(inp('grams', 'Weight in grams', 'text', 'decimal'));
+      parts.push(h('div', { class: 'chips' }, (kind === 'gold' ? [24, 22, 18, 14] : [999, 925]).map((p) => h('button', { class: `chipbtn ${p === purity ? 'on' : ''}`, onclick: () => { purity = p; draw(); } }, kind === 'gold' ? `${p}K` : String(p)))));
+    } else if (kind === 'fd') parts.push(inp('amount', 'Amount deposited', 'text', 'decimal'), inp('rate', 'Interest rate % a year', 'text', 'decimal'), inp('start', 'Start date', 'date'), inp('maturity', 'Maturity date', 'date'));
+    else parts.push(inp('value', 'Value today', 'text', 'decimal'));
+    form.replaceChildren(...parts);
+  };
+  draw();
+  const save = async () => {
+    const p = { kind, purity }; for (const [k, el] of Object.entries(f)) p[k] = el.value;
+    try { await api('networth.add', p); soundAdd(); close(); toast('Added — your PC will add it'); render(true); } catch (e) { err.textContent = e.message; }
+  };
+  put(body, chips, form, err, h('button', { class: 'btn primary', style: { width: '100%', marginTop: '8px' }, onclick: save }, 'Save'));
 }
 function todoSheet(t, label, t12) {
   const { body, close } = sheet(t.title);
@@ -481,7 +546,7 @@ function todoSheet(t, label, t12) {
     t.notes ? h('p', { text: t.notes }) : null,
     t.subtaskList?.length ? h('div', { class: 'card' }, t.subtaskList.map((s) => h('div', { class: 'item' }, h('span', { text: s.done ? '☑' : '☐' }), h('span', { text: s.title })))) : null,
     h('div', { class: 'row wrap' },
-      h('button', { class: 'btn primary', onclick: async () => { await api('todo.done', { uid: t.uid, title: t.title }); close(); toast('Done'); render(true); } }, 'Done'),
+      h('button', { class: 'btn primary', onclick: async () => { await api('todo.done', { uid: t.uid, title: t.title }); soundDone(); close(); toast('Done'); render(true); } }, 'Done'),
       h('button', { class: 'btn light', onclick: async () => { await api('todo.snooze', { uid: t.uid, title: t.title }); close(); toast('Moved to tomorrow'); render(true); } }, 'Move to tomorrow')),
     h('p', { class: 'muted', text: 'Edit details, subtasks and reminders on your PC.' }));
 }

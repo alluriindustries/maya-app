@@ -197,6 +197,33 @@ export function createLocalApi({ load, save, fetch }) {
     },
     'todo.done': (p) => queueTodo({ t: 'todo.done', taskUid: String(p.uid) }, { kind: 'done', taskUid: String(p.uid), text: p.title || 'Task' }),
     'todo.snooze': (p) => queueTodo({ t: 'todo.snooze', taskUid: String(p.uid) }, { kind: 'snooze', taskUid: String(p.uid), text: p.title || 'Task' }),
+    // Net worth: the PC's summary; items added here are queued and added by the PC (once).
+    'networth.view': () => {
+      const v = view().networth || fail('Update MAYA on your PC to see Net worth on the phone.');
+      return { ...v, adding: Object.values(data.pendingNetOps || {}).map((p) => ({ uid: p.uid, name: p.text, kind: p.nwKind })), generatedAt: data.view.generatedAt };
+    },
+    'networth.add': (p) => {
+      const KINDS = ['property', 'house', 'vehicle', 'gold', 'silver', 'fd', 'invest', 'trade', 'cash', 'other'];
+      if (!KINDS.includes(p.kind)) fail('Choose what kind of thing this is');
+      const name = String(p.name || '').trim().slice(0, 80);
+      if (!name) fail('Give it a name');
+      const input = { kind: p.kind, name };
+      if (p.kind === 'gold' || p.kind === 'silver') {
+        if (!/^\d{1,6}(\.\d{1,3})?$/.test(String(p.grams || '').trim()) || !(Number(p.grams) > 0)) fail('Enter the weight in grams, like 120 or 12.5');
+        input.grams = String(p.grams).trim(); input.purity = Number(p.purity) || (p.kind === 'gold' ? 22 : 999);
+      } else if (p.kind === 'fd') {
+        Object.assign(input, { amount: String(p.amount || '').trim(), rate: String(p.rate || '').trim(), start: p.start, maturity: p.maturity });
+        if (!input.amount || !input.rate || !input.start || !input.maturity) fail('Enter the amount, rate, start and maturity dates');
+      } else {
+        if (!/^\d[\d,]*(\.\d{1,2})?$/.test(String(p.value || '').trim())) fail('Enter what it is worth today');
+        input.value = String(p.value).trim().replace(/,/g, '');
+      }
+      const uid = `ph${randomId(12)}`;
+      data.pendingNetOps ||= {};
+      data.pendingNetOps[uid] = { uid, todo: true, text: name, nwKind: p.kind, createdAt: stamp() };
+      queue({ uid, t: 'networth.add', input });
+      return done({ queued: true });
+    },
     'home.shareSet': (p) => queueHome({ t: 'home.share', chargeId: Number(p.id), status: p.status }, { text: `Tenant share marked ${p.status}`, kind: 'share', chargeId: Number(p.id), status: p.status }),
   };
 

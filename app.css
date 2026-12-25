@@ -145,3 +145,19 @@ button.stat.tap { text-align: left; border: 0; font: inherit; color: inherit; cu
 .td-progress .td-bar { height: 8px; border-radius: 4px; background: #e2e8f0; margin-top: 10px; overflow: hidden; } .td-bar > div { height: 100%; background: linear-gradient(90deg, #22c55e, #3b82f6); border-radius: 4px; }
 .td-add { padding: 8px 8px 8px 14px; } .td-add input { all: unset; flex: 1; font-size: 15px; min-width: 0; }
 .td-plus { width: 44px; height: 44px; border: 0; border-radius: 12px; background: linear-gradient(135deg, #3b82f6, #8b5cf6); color: #fff; font-size: 24px; flex: none; }
+
+/* + Add at the lower right (To-do, Net worth) */
+.addpill { position: fixed; right: 18px; bottom: calc(92px + env(safe-area-inset-bottom)); z-index: 25; display: flex; align-items: center; gap: 6px; border: 0; border-radius: 999px;
+  padding: 12px 20px 12px 15px; background: linear-gradient(160deg, #a78bfa, #7c3aed); color: #fff; font-size: 16px; font-weight: 650; box-shadow: 0 10px 24px rgba(124,58,237,.4); }
+.addpill svg { width: 20px; height: 20px; }
+.addin { width: 100%; box-sizing: border-box; font-size: 17px; padding: 14px; border: 1.5px solid var(--line); border-radius: 14px; }
+.lbl { display: grid; gap: 4px; margin-bottom: 10px; } .lbl input { font-size: 16px; padding: 11px 12px; border: 1.5px solid var(--line); border-radius: 12px; }
+/* Net worth */
+.nwhero { background: linear-gradient(160deg, #ede9fe, #fff); }
+.nwbig { font-size: 32px; font-weight: 750; letter-spacing: -.01em; margin: 2px 0; }
+.nwnet { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 10px; }
+.nwbar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; gap: 2px; margin: 12px 2px; }
+.nwcat summary { display: flex; align-items: center; gap: 10px; padding: 12px 2px; list-style: none; cursor: pointer; border-bottom: 1px solid var(--line); }
+.nwcat summary::-webkit-details-marker { display: none; }
+.nwsw { width: 12px; height: 12px; border-radius: 3px; flex: none; } .nwl { flex: 1; } .nwr { text-align: right; font-weight: 600; }
+.page { padding-bottom: 170px; }
