@@ -232,7 +232,7 @@ export function createLocalApi({ load, save, fetch }) {
     },
     'meal.add': (p) => {
       const text = String(p.text || '').trim().slice(0, 1000); if (text.length < 2) fail('Say or type what you had');
-      const day = /^\d{4}-\d{2}-\d{2}$/.test(p.date || '') ? p.date : stamp().slice(0, 10);
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(p.date || '') ? p.date : new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
       const time = /^\d{2}:\d{2}$/.test(p.time || '') ? p.time : null;
       const uid = `ph${randomId(12)}`;
       data.pendingHealthOps ||= {};
@@ -245,7 +245,7 @@ export function createLocalApi({ load, save, fetch }) {
       if (!Number.isInteger(sys) || sys < 60 || sys > 260) fail('Enter the top number (60–260)');
       if (!Number.isInteger(dia) || dia < 30 || dia > 160 || dia >= sys) fail('Enter the bottom number (30–160, lower than the top)');
       if (pulse !== null && (!Number.isInteger(pulse) || pulse < 25 || pulse > 240)) fail('Enter the pulse (25–240) or leave it empty');
-      const day = /^\d{4}-\d{2}-\d{2}$/.test(p.date || '') ? p.date : stamp().slice(0, 10);
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(p.date || '') ? p.date : new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
       const time = /^\d{2}:\d{2}$/.test(p.time || '') ? p.time : null;
       const uid = `ph${randomId(12)}`;
       data.pendingHealthOps ||= {};
