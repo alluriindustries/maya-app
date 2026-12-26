@@ -135,6 +135,28 @@
     F('Coffee, black', ['coffee', 'black coffee', 'americano', 'espresso'], { cup: 240 }, [1, 0.1, 0, 0, 0, 0, 0, 2, 49, 2, 0.01, 3, 0.02, 0, 0, 0, 0.01, 0.1, 0.01, 0.08, 0.19, 0, 2, 0, 0, 0, 0, 3]),
   ];
 
+  // Restaurant items, per item as served. Tim Hortons Canada, Nutrition Information (July 2026): medium Original Blend
+  // 4 kcal; medium Regular (1 cream, 1 sugar) 100 kcal, 1 g protein, 11 g carbs, 6 g fat; plain croissant 260 kcal,
+  // 6 g protein; hash brown 120 kcal, 1 g protein. The Farmer's on a plain croissant is not a listed item: it is
+  // built from those parts plus the guide's egg and cheese (Egg & Cheese English Muffin less the muffin) — an estimate.
+  const U = (name, aliases, o, n) => ({ name, aliases, perUnit: true, ...o, n });
+  const RESTAURANT = [
+    U('Tim Hortons Egg Farmer\u2019s on a plain croissant', ['egg farmers on a plain croissant', 'egg farmers on plain croissant', 'egg farmers on a croissant', 'egg farmers on croissant', 'egg farmers croissant',
+      'farmers on a plain croissant', 'farmers on plain croissant', 'farmers on a croissant', 'farmers croissant', 'egg farmers breakfast', 'egg farmers', 'egg farmers sandwich', 'farmers breakfast sandwich', 'farmers breakfast',
+      'tim hortons breakfast', 'tims breakfast', 'tim hortons farmers', 'tims farmers'], { est: true, unit: 180 },
+      { kcal: 510, protein: 16, carbs: 46, fat: 30, fibre: 2, sugar: 4, satfat: 12.5, sodium: 810, cholesterol: 200, calcium: 150, iron: 2.5, vitA: 120, b12: 0.5, vitD: 1, selenium: 20, folate: 60 }),
+    U('Tim Hortons plain croissant', ['tim hortons croissant', 'tims croissant', 'plain croissant', 'croissant'], { unit: 60 },
+      { kcal: 260, protein: 6, carbs: 30, fat: 13, satfat: 7, fibre: 1, sugar: 3, sodium: 240, cholesterol: 15 }),
+    U('Tim Hortons hash brown', ['hash brown', 'hashbrown', 'hash browns', 'hashbrowns'], { unit: 55 },
+      { kcal: 120, protein: 1, carbs: 15, fat: 6, satfat: 0.5, fibre: 1, sugar: 1, sodium: 220 }),
+    U('Tim Hortons medium Regular coffee (1 cream, 1 sugar)', ['medium regular coffee', 'regular coffee', 'medium regular', 'tims regular', 'tim hortons regular', 'tim hortons coffee', 'tims coffee', 'one cream one sugar', '1 cream 1 sugar'], { unit: 425 },
+      { kcal: 100, protein: 1, carbs: 11, fat: 6, sugar: 9, satfat: 3.5, sodium: 20, potassium: 240, calcium: 30, magnesium: 13, b2: 0.3, b3: 0.8, cholesterol: 20 }),
+    U('Tim Hortons medium black coffee', ['medium black coffee', 'tims black coffee', 'tim hortons black coffee', 'medium original blend', 'original blend coffee', 'medium dark roast', 'dark roast coffee'], { unit: 425 },
+      { kcal: 4, protein: 0.3, sodium: 10, potassium: 210, magnesium: 13, b2: 0.3, b3: 0.8 }),
+    U('Tim Hortons medium double-double', ['double double', 'medium double double', 'double-double', 'two cream two sugar', '2 cream 2 sugar'], { unit: 425 },
+      { kcal: 194, protein: 2, carbs: 22, fat: 12, sugar: 18, satfat: 7, sodium: 30, potassium: 270, calcium: 60, cholesterol: 40 }),
+  ];
+
   // Supplements MAYA starts with (edit them to match your labels). Amounts are per tablet / capsule.
   const SUPPLEMENTS = [
     { name: 'Vitamin B12', aliases: ['b12', 'vitamin b12', 'b12 tablet', 'b 12'], n: { b12: 1000 } },
@@ -165,6 +187,7 @@
     for (const c of custom) {
       out.push({ name: c.name, aliases: [norm(c.name), ...(c.aliases || []).map(norm)].filter(Boolean), kind: c.kind || 'food', per: c.per || (c.kind === 'supplement' ? 'unit' : '100g'), unit: c.unitG || null, n: c.nutrients || c.n || {}, own: true, id: c.id });
     }
+    for (const f of RESTAURANT) out.push({ name: f.name, aliases: f.aliases.map(norm), kind: 'food', per: 'unit', unit: f.unit || null, est: !!f.est, restaurant: true, n: f.n });
     for (const f of FOODS) {
       const n = {}; KEYS.forEach((k, i) => { if (f.v[i]) n[k] = f.v[i]; });
       out.push({ name: f.name, aliases: f.aliases.map(norm), kind: 'food', per: '100g', unit: f.unit || null, cup: f.cup, tbsp: f.tbsp, tsp: f.tsp, katori: f.katori, plate: f.plate, scoop: f.scoop, raw: !!f.raw, dry: !!f.dry, est: !!f.est, n });
@@ -223,7 +246,8 @@
     if (f.kind === 'supplement' || f.per === 'unit') {
       const count = qty ?? 1;
       const n = {}; for (const [k, v] of Object.entries(f.n)) n[k] = v * count;
-      return { input: part, name: f.name, kind: f.kind, count, own: !!f.own, grams: f.unit ? round(f.unit * count, 0) : null, nutrients: n, notes };
+      if (f.est) notes.push(f.restaurant ? 'estimate built from the restaurant’s listed parts' : 'estimate');
+      return { input: part, name: f.name, kind: f.kind, count, own: !!f.own, est: !!f.est, grams: f.unit ? round(f.unit * count, 0) : null, nutrients: n, notes };
     }
     let grams;
     if (mass) grams = (qty ?? 1) * mass;
@@ -281,6 +305,7 @@
     });
   }
 
-  const api = { NUTRIENTS, KEYS, FOODS, SUPPLEMENTS, parseMeal, addUp, targets, daySummary, catalog, norm, splitParts };
+  const ENGINE = 2; // bump when foods are added, so meals with unknown foods are read again
+  const api = { ENGINE, NUTRIENTS, KEYS, FOODS, RESTAURANT, SUPPLEMENTS, parseMeal, addUp, targets, daySummary, catalog, norm, splitParts };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MayaNutrition = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
