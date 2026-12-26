@@ -5,6 +5,7 @@ import { kvGet, kvSet, persist } from './db.mjs';
 import { APP_VERSION } from './version.mjs';
 import { soundAdd, soundDone, soundsOn, setSounds } from './sounds.mjs';
 import { ledgerPhoneView as ledgerScreen, cad } from './ledger.mjs';
+import { healthPhoneView, healthCard } from './health.mjs';
 const app = document.getElementById('app');
 const sheetRoot = document.getElementById('sheet-root');
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -97,6 +98,7 @@ async function render(quiet = false) {
     else if (state.tab === 'todo') shell(await todoView());
     else if (state.tab === 'networth') shell(await networthView());
     else if (state.tab === 'ledger') shell(await ledgerScreen({ h, api, go, ico, P, syncChipEl, addPill, sheet, put, soundAdd, toast, render }));
+    else if (state.tab === 'health') shell(await healthPhoneView({ h, api, go, ico, P, syncChipEl, addPill, sheet, put, soundAdd, toast, render }));
     else shell(await jobsView());
   } catch (e) { if (e.message !== 'unpaired') shell(h('div', { class: 'card', style: { marginTop: '40px' } }, h('p', { class: 'err', text: e.message }), h('button', { class: 'btn light', onclick: render }, 'Try again'))); }
 }
@@ -155,7 +157,8 @@ async function homeView() {
   const firstRun = !st.viewAt ? h('div', { class: 'insight' }, h('span', { text: '💻' }), h('div', { class: 'small', text: 'Loans and job stats appear after MAYA on your PC syncs once. Expenses and cash work already.' })) : null;
   const nw = local._data()?.view?.networth;
   const nwCard = nw ? h('div', { class: 'insight', onclick: () => go('networth') }, h('span', { text: '📈' }), h('div', { class: 'small' }, h('div', { class: 'muted tiny', text: 'Net worth' }), h('b', { style: { fontSize: '18px' }, text: nwMoney(nw.net) })), h('button', { class: 'pillbtn' }, 'View')) : null;
-  return h('div', {}, hero, older, problem, firstRun, stats, nwCard, cashCard, insight,
+  const hCard = healthCard({ h, go }, local._data()?.view);
+  return h('div', {}, hero, older, problem, firstRun, stats, hCard, nwCard, cashCard, insight,
     h('div', { class: 'sec' }, h('b', { text: 'Recent expenses' }), h('button', { class: 'linkbtn', onclick: () => go('report') }, 'See report')),
     h('div', { class: 'card' }, expenseList(list.rows, true)));
 }
@@ -483,7 +486,7 @@ async function todoView() {
     addPill(todoAddSheet));
 }
 /** The + Add button at the lower right, above the tab bar. */
-const addPill = (onclick) => h('button', { class: 'addpill', onclick }, ico(P.plus, 20), 'Add');
+const addPill = (onclick, label = 'Add') => h('button', { class: 'addpill', onclick }, ico(P.plus, 20), label.replace(/^\+\s*/, ''));
 function todoAddSheet() {
   const { body, close } = sheet('Add');
   const input = h('input', { type: 'text', 'aria-label': 'Task', enterkeyhint: 'done', class: 'addin' });

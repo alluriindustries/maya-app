@@ -165,3 +165,12 @@ button.stat.tap { text-align: left; border: 0; font: inherit; color: inherit; cu
 .nw3c { background: #fff; border-radius: 14px; padding: 10px; border: 1.5px solid var(--line); min-width: 0; }
 .nw3c b { display: block; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nw3-INR { border-color: #fdba74; } .nw3-USD { border-color: #86efac; } .nw3-CAD { border-color: #fda4af; }
+
+.nu-row { padding: 6px 0; }
+.nu-bar { height: 7px; border-radius: 99px; background: var(--line); overflow: hidden; margin-top: 4px; }
+.nu-bar.big { height: 10px; margin: 10px 0 6px; }
+.nu-bar > div { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #a78bfa, #7c3aed); }
+.nu-bar > div.full { background: linear-gradient(90deg, #4ade80, #16a34a); }
+.nu-bar > div.over { background: linear-gradient(90deg, #fb7185, #e11d48); }
+.bad-text { color: #e11d48; }
+textarea { font: inherit; border: 1.5px solid var(--line); border-radius: 14px; padding: 10px 12px; box-sizing: border-box; }

@@ -224,6 +224,35 @@ export function createLocalApi({ load, save, fetch }) {
       queue({ uid, t: 'networth.add', input });
       return done({ queued: true });
     },
+    // Health: meals and blood pressure. The PC keeps them; entries added here are worked out on the phone at once
+    // (the same nutrition engine) and added by the PC once.
+    'health.view': () => {
+      const v = view().health || fail('Update MAYA on your PC to use meals and blood pressure on the phone.');
+      return { ...v, pendingMeals: Object.values(data.pendingHealthOps || {}).filter((x) => x.t === 'meal.add'), pendingBp: Object.values(data.pendingHealthOps || {}).filter((x) => x.t === 'bp.add'), generatedAt: data.view.generatedAt };
+    },
+    'meal.add': (p) => {
+      const text = String(p.text || '').trim().slice(0, 1000); if (text.length < 2) fail('Say or type what you had');
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(p.date || '') ? p.date : stamp().slice(0, 10);
+      const time = /^\d{2}:\d{2}$/.test(p.time || '') ? p.time : null;
+      const uid = `ph${randomId(12)}`;
+      data.pendingHealthOps ||= {};
+      data.pendingHealthOps[uid] = { uid, todo: true, t: 'meal.add', text, date: day, time, createdAt: stamp() };
+      queue({ uid, t: 'meal.add', input: { text, date: day, time: time || undefined } });
+      return done({ queued: true });
+    },
+    'bp.add': (p) => {
+      const sys = Number(p.sys); const dia = Number(p.dia); const pulse = p.pulse === '' || p.pulse == null ? null : Number(p.pulse);
+      if (!Number.isInteger(sys) || sys < 60 || sys > 260) fail('Enter the top number (60–260)');
+      if (!Number.isInteger(dia) || dia < 30 || dia > 160 || dia >= sys) fail('Enter the bottom number (30–160, lower than the top)');
+      if (pulse !== null && (!Number.isInteger(pulse) || pulse < 25 || pulse > 240)) fail('Enter the pulse (25–240) or leave it empty');
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(p.date || '') ? p.date : stamp().slice(0, 10);
+      const time = /^\d{2}:\d{2}$/.test(p.time || '') ? p.time : null;
+      const uid = `ph${randomId(12)}`;
+      data.pendingHealthOps ||= {};
+      data.pendingHealthOps[uid] = { uid, todo: true, t: 'bp.add', date: day, time, sys, dia, pulse, createdAt: stamp() };
+      queue({ uid, t: 'bp.add', input: { date: day, time: time || undefined, sys, dia, pulse: pulse ?? undefined, note: String(p.note || '').trim().slice(0, 200) || undefined } });
+      return done({ queued: true });
+    },
     // Private ledger: the PC's copy; entries added here are queued and added by the PC (once).
     'ledger.view': () => {
       const v = view().ledger || fail('Update MAYA on your PC to see the private ledger on the phone.');
