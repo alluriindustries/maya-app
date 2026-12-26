@@ -19,10 +19,12 @@ function h(tag, attrs = {}, ...kids) {
     else if (k === 'text') el.textContent = v;
     else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
     else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+    else if (k === 'value' && !svg) continue; // set as a property below: a <textarea> or <select> ignores the attribute
     else if (!svg && k in el && typeof v !== 'string') el[k] = v;
     else el.setAttribute(k, v === true ? '' : String(v));
   }
   for (const c of kids.flat(Infinity)) if (c !== null && c !== undefined && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  if (!svg && attrs && attrs.value !== undefined && attrs.value !== null && attrs.value !== false && 'value' in el) el.value = String(attrs.value);
   return el;
 }
 const clear = (el) => { el.replaceChildren(); return el; };

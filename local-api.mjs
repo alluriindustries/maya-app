@@ -228,7 +228,11 @@ export function createLocalApi({ load, save, fetch }) {
     // (the same nutrition engine) and added by the PC once.
     'health.view': () => {
       const v = view().health || fail('Update MAYA on your PC to use meals and blood pressure on the phone.');
-      return { ...v, pendingMeals: Object.values(data.pendingHealthOps || {}).filter((x) => x.t === 'meal.add'), pendingBp: Object.values(data.pendingHealthOps || {}).filter((x) => x.t === 'bp.add'), generatedAt: data.view.generatedAt };
+      const ops = Object.values(data.pendingHealthOps || {});
+      const water = ops.filter((x) => x.t === 'water.add');
+      const edits = Object.fromEntries(ops.filter((x) => x.t === 'meal.update' || x.t === 'meal.delete').map((x) => [x.mealUid, x]));
+      const targets = Object.fromEntries(ops.filter((x) => x.t === 'nutrition.target').map((x) => [x.key, x.value]));
+      return { ...v, pendingWater: water, pendingEdits: edits, pendingTargets: targets, pendingMeals: ops.filter((x) => x.t === 'meal.add'), pendingBp: Object.values(data.pendingHealthOps || {}).filter((x) => x.t === 'bp.add'), generatedAt: data.view.generatedAt };
     },
     'meal.add': (p) => {
       const text = String(p.text || '').trim().slice(0, 1000); if (text.length < 2) fail('Say or type what you had');
@@ -238,6 +242,54 @@ export function createLocalApi({ load, save, fetch }) {
       data.pendingHealthOps ||= {};
       data.pendingHealthOps[uid] = { uid, todo: true, t: 'meal.add', text, date: day, time, createdAt: stamp() };
       queue({ uid, t: 'meal.add', input: { text, date: day, time: time || undefined } });
+      return done({ queued: true });
+    },
+    // Change or delete a meal: one the PC already has is queued by its uid; one still waiting here is changed in place.
+    'meal.update': (p) => {
+      const text = String(p.text || '').trim().slice(0, 1000); if (text.length < 2) fail('Say or type what you had');
+      const time = /^\d{2}:\d{2}$/.test(p.time || '') ? p.time : null;
+      const mine = data.pendingHealthOps?.[p.uid];
+      if (mine && mine.t === 'meal.add') {
+        mine.text = text; mine.time = time;
+        const op = data.outbox.find((o) => o.uid === p.uid); if (op) op.input = { ...op.input, text, time: time || undefined };
+        return done({ queued: true });
+      }
+      if (!/^[A-Za-z0-9_-]{4,40}$/.test(String(p.uid || ''))) fail('Choose a meal');
+      const uid = `ph${randomId(12)}`; data.pendingHealthOps ||= {};
+      data.pendingHealthOps[uid] = { uid, todo: true, t: 'meal.update', mealUid: p.uid, text, time, createdAt: stamp() };
+      queue({ uid, t: 'meal.update', input: { mealUid: p.uid, text, time } });
+      return done({ queued: true });
+    },
+    'meal.delete': (p) => {
+      const mine = data.pendingHealthOps?.[p.uid];
+      if (mine && mine.t === 'meal.add') { delete data.pendingHealthOps[p.uid]; data.outbox = data.outbox.filter((o) => o.uid !== p.uid); return done({ queued: true }); }
+      if (!/^[A-Za-z0-9_-]{4,40}$/.test(String(p.uid || ''))) fail('Choose a meal');
+      const uid = `ph${randomId(12)}`; data.pendingHealthOps ||= {};
+      data.pendingHealthOps[uid] = { uid, todo: true, t: 'meal.delete', mealUid: p.uid, createdAt: stamp() };
+      queue({ uid, t: 'meal.delete', input: { mealUid: p.uid } });
+      return done({ queued: true });
+    },
+    'water.add': (p) => {
+      const ml = Math.round(Number(p.ml)); if (!(ml >= 25 && ml <= 5000)) fail('Enter how much, 25 to 5000 ml');
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(p.date || '') ? p.date : new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      const uid = `ph${randomId(12)}`; data.pendingHealthOps ||= {};
+      data.pendingHealthOps[uid] = { uid, todo: true, t: 'water.add', date: day, ml, createdAt: stamp() };
+      queue({ uid, t: 'water.add', input: { ml, date: day } });
+      return done({ queued: true });
+    },
+    'water.undo': () => {
+      const last = Object.values(data.pendingHealthOps || {}).filter((x) => x.t === 'water.add').sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
+      if (!last) fail('Only water added on this phone and not yet on your PC can be undone here');
+      delete data.pendingHealthOps[last.uid]; data.outbox = data.outbox.filter((o) => o.uid !== last.uid); return done({ queued: true });
+    },
+    'nutrition.target': (p) => {
+      const key = String(p.key || ''); if (!/^[a-zA-Z0-9]{1,12}$/.test(key)) fail('Choose a nutrient');
+      const value = p.value === '' || p.value == null ? null : Number(p.value);
+      if (value !== null && !(value > 0 && value <= 100000)) fail('Enter a number above 0, or leave it empty for the usual amount');
+      for (const [k, x] of Object.entries(data.pendingHealthOps || {})) if (x.t === 'nutrition.target' && x.key === key) { delete data.pendingHealthOps[k]; data.outbox = data.outbox.filter((o) => o.uid !== k); }
+      const uid = `ph${randomId(12)}`; data.pendingHealthOps ||= {};
+      data.pendingHealthOps[uid] = { uid, todo: true, t: 'nutrition.target', key, value, createdAt: stamp() };
+      queue({ uid, t: 'nutrition.target', input: { key, value } });
       return done({ queued: true });
     },
     'bp.add': (p) => {

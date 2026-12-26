@@ -174,3 +174,15 @@ button.stat.tap { text-align: left; border: 0; font: inherit; color: inherit; cu
 .nu-bar > div.over { background: linear-gradient(90deg, #fb7185, #e11d48); }
 .bad-text { color: #e11d48; }
 textarea { font: inherit; border: 1.5px solid var(--line); border-radius: 14px; padding: 10px 12px; box-sizing: border-box; }
+.tagrow { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.tag { border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 99px; padding: 6px 10px; font-size: 13px; }
+.tag:active { background: var(--line); }
+.nu-bar.water > div { background: linear-gradient(90deg, #67e8f9, #0284c7); }
+.nu-bar.water > div.full { background: linear-gradient(90deg, #4ade80, #16a34a); }
+.insight.low { border-color: rgba(225, 29, 72, .35); }
+.nu-row[role=button] { cursor: pointer; }
+.pillbtn.ghost { background: transparent; }
+.card .pillbtn { background: #f1ecff; color: #5b21b6; border: 0; border-radius: 999px; padding: 8px 14px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.card .pillbtn.ghost { background: transparent; color: var(--muted, #6b6880); border: 1px solid var(--line); }
+.card.water .row { margin-top: 4px; }
+.sheet select { width: 100%; font-size: 16px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: #fff; color: inherit; margin-bottom: 6px; }

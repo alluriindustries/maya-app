@@ -10,31 +10,51 @@ const fmt = (v, unit) => `${v >= 100 ? Math.round(v).toLocaleString('en-CA') : M
 function todayFrom(v) {
   const N = NE(); const t = localDay();
   const pc = (v.meals?.days || []).find((d) => d.date === t) || null;
-  const pending = v.pendingMeals.filter((m) => m.date === t).map((m) => ({ ...m, parsed: N.parseMeal(m.text, v.meals?.foods || []) }));
-  const tg = N.targets(v.meals?.profile || {});
+  const foods = v.meals?.foods || []; const edits = v.pendingEdits || {};
+  const pending = (v.pendingMeals || []).filter((m) => m.date === t).map((m) => ({ ...m, parsed: N.parseMeal(m.text, foods) }));
+  const prof = { ...(v.meals?.profile || {}) }; prof.overrides = { ...(prof.overrides || {}) };
+  for (const [k, val] of Object.entries(v.pendingTargets || {})) { if (k === 'protein') prof.protein = val || 150; else if (k === 'kcal') prof.kcal = val; else prof.overrides[k] = val; }
+  const tg = N.targets(prof);
   const totals = {}; for (const k of N.KEYS) totals[k] = 0;
   for (const s of pc?.summary || []) totals[s.key] = s.have;
+  // a meal changed or deleted here: take the PC's numbers for it out, and add the new reading
+  const meals = [];
+  for (const m of pc?.meals || []) {
+    const e = edits[m.uid]; if (!e) { meals.push(m); continue; }
+    for (const k of N.KEYS) totals[k] -= (m.nutrients && m.nutrients[k]) || 0;
+    if (e.t === 'meal.update') { const r = N.parseMeal(e.text, foods); const n = N.addUp(r.items); for (const k of N.KEYS) totals[k] += n[k] || 0;
+      meals.push({ ...m, text: e.text, time: e.time, kcal: Math.round(n.kcal), protein: Math.round(n.protein * 10) / 10, unknown: r.unknown, waiting: true }); }
+  }
   const extra = N.addUp(pending.flatMap((p) => p.parsed.items));
-  for (const k of N.KEYS) totals[k] += extra[k] || 0;
-  return { date: t, meals: pc?.meals || [], pending, summary: N.daySummary(totals, tg), tg };
+  for (const k of N.KEYS) totals[k] = Math.max(0, totals[k] + (extra[k] || 0));
+  const w = pc?.water || { ml: 0, target: v.meals?.waterTarget || 3000 };
+  const water = { ml: w.ml + (v.pendingWater || []).filter((x) => x.date === t).reduce((a, x) => a + x.ml, 0), target: w.target || v.meals?.waterTarget || 3000 };
+  return { date: t, meals, pending, summary: N.daySummary(totals, tg, prof), tg, water };
 }
 
 export async function healthPhoneView(ctx) {
-  const { h, api, go, ico, P, syncChipEl, addPill } = ctx;
+  const { h, api, go, ico, P, syncChipEl, addPill, render } = ctx;
   const bar = h('div', { class: 'bar' }, h('button', { class: 'chip', 'aria-label': 'Back', onclick: () => go('home') }, ico(P.back, 16)), h('h1', { text: 'Health today' }), syncChipEl());
   let v; try { v = await api('health.view'); } catch (e) { return h('div', {}, bar, h('div', { class: 'card' }, h('div', { class: 'empty', text: e.message }))); }
   if (!NE()) return h('div', {}, bar, h('div', { class: 'card' }, h('div', { class: 'empty', text: 'Close and reopen MAYA to finish updating.' })));
   const d = todayFrom(v); const S = Object.fromEntries(d.summary.map((x) => [x.key, x]));
   const prot = S.protein; const kcal = S.kcal;
+  const started = !!(d.meals.length || d.pending.length);
   const barRow = (x) => {
-    const pct = x.pct ?? 0; const over = x.kind === 'limit' && x.pct > 100;
-    return h('div', { class: 'nu-row' }, h('div', { class: 'spread' }, h('span', { class: 'small', text: x.name }),
-      h('span', { class: `tiny ${over ? 'bad-text' : 'muted'}`, text: x.target ? `${fmt(x.have, x.unit)} / ${fmt(x.target, x.unit)}${x.kind === 'limit' ? ' max' : ''}` : fmt(x.have, x.unit) })),
-      x.target ? h('div', { class: 'nu-bar' }, h('div', { class: over ? 'over' : pct >= 100 ? 'full' : '', style: { width: `${Math.min(100, pct)}%` } })) : null);
+    const pct = x.pct ?? 0; const over = x.kind === 'limit' && x.pct > 100; const red = over || (started && x.low);
+    return h('div', { class: 'nu-row', role: 'button', tabindex: 0, 'aria-label': `${x.name}: set your target`, onclick: () => targetSheet(ctx, x) }, h('div', { class: 'spread' }, h('span', { class: `small ${red ? 'bad-text' : ''}`, text: `${x.name}${x.yours ? ' ✎' : ''}` }),
+      h('span', { class: `tiny ${red ? 'bad-text' : 'muted'}`, text: x.target ? `${fmt(x.have, x.unit)} / ${fmt(x.target, x.unit)}${x.kind === 'limit' ? ' max' : ''}` : fmt(x.have, x.unit) })),
+      x.target ? h('div', { class: 'nu-bar' }, h('div', { class: red ? 'over' : pct >= 100 ? 'full' : '', style: { width: `${Math.min(100, pct)}%` } })) : null);
   };
   const macros = ['kcal', 'protein', 'carbs', 'fat', 'fibre', 'sugar', 'satfat', 'sodium'].map((k) => S[k]);
   const micros = d.summary.filter((x) => !macros.includes(x));
-  const low = d.summary.filter((x) => x.kind === 'goal' && x.pct !== null && x.pct < 60 && x.key !== 'kcal' && x.key !== 'protein').sort((a, b) => a.pct - b.pct).slice(0, 5);
+  const low = d.summary.filter((x) => x.low && x.key !== 'kcal' && x.key !== 'protein').sort((a, b) => a.pct - b.pct);
+  const wpct = Math.round((d.water.ml / d.water.target) * 100);
+  const addW = async (ml) => { try { await api('water.add', { ml }); ctx.soundAdd(); render(true); } catch (e) { ctx.toast(e.message); } };
+  const undoW = async () => { try { await api('water.undo'); render(true); } catch (e) { ctx.toast(e.message); } };
+  const mealRow = (m, waiting) => h('div', { class: 'item', role: 'button', tabindex: 0, onclick: () => mealSheet(ctx, v, m) }, h('div', { style: { minWidth: 0, flex: 1 } }, h('div', { class: 't', text: m.text }),
+    h('div', { class: 'muted tiny', text: [m.time, `${m.kcal} kcal`, `${m.protein} g protein`, waiting || m.waiting ? 'waiting for your PC' : null, m.unknown.length ? `not found: ${m.unknown.join(', ')}` : null].filter(Boolean).join(' · ') })),
+    h('span', { class: 'muted tiny', text: 'Edit' }));
   const lastBp = [...v.pendingBp.map((b) => ({ ...b, waiting: true })), ...(v.bp || [])][0];
 
   return h('div', {}, bar,
@@ -44,16 +64,18 @@ export async function healthPhoneView(ctx) {
       h('div', { class: 'nu-bar big' }, h('div', { class: prot.pct >= 100 ? 'full' : '', style: { width: `${Math.min(100, prot.pct || 0)}%` } })),
       h('div', { class: 'spread nwnet' }, h('b', { text: prot.left > 0 ? `${Math.round(prot.left)} g to go` : 'Target reached 🎉' }), h('span', { class: 'muted small', text: `of ${prot.target} g` })),
       h('div', { class: 'spread' }, h('span', { class: 'muted small', text: 'Calories' }), h('span', { class: 'small', text: `${Math.round(kcal.have).toLocaleString('en-CA')} / ${kcal.target.toLocaleString('en-CA')}` }))),
-    low.length && (d.meals.length || d.pending.length) ? h('div', { class: 'insight' }, h('span', { text: '🥗' }), h('div', { class: 'small' }, h('div', { class: 'muted tiny', text: 'Low so far today' }), h('b', { text: low.map((x) => x.name.replace(/ \(.*\)/, '')).join(', ') }))) : null,
+    low.length && started ? h('div', { class: 'insight low' }, h('span', { text: '🔴' }), h('div', { class: 'small' }, h('div', { class: 'muted tiny', text: 'Under 60% of your target today' }), h('b', { class: 'bad-text', text: low.map((x) => x.name.replace(/ \(.*\)/, '')).join(', ') }))) : null,
+    h('div', { class: 'card water' }, h('div', { class: 'spread' }, h('div', { class: 'td-h', text: '💧 Water' }), h('span', { class: 'small', text: `${(d.water.ml / 1000).toFixed(2).replace(/0$/, '')} / ${d.water.target / 1000} L` })),
+      h('div', { class: 'nu-bar big water' }, h('div', { class: wpct >= 100 ? 'full' : '', style: { width: `${Math.min(100, wpct)}%` } })),
+      h('div', { class: 'row', style: { gap: '8px', flexWrap: 'wrap' } }, h('button', { class: 'pillbtn', onclick: () => addW(250) }, '+ Glass 250 ml'), h('button', { class: 'pillbtn', onclick: () => addW(500) }, '+ Bottle 500 ml'),
+        h('button', { class: 'pillbtn', onclick: () => addW(750) }, '+ 750 ml'), (v.pendingWater || []).length ? h('button', { class: 'pillbtn ghost', onclick: undoW }, 'Undo') : null)),
     h('div', { class: 'card' }, h('div', { class: 'td-h', text: 'Meals today' }),
       d.meals.length || d.pending.length ? [
-        ...d.meals.map((m) => h('div', { class: 'item' }, h('div', { style: { minWidth: 0, flex: 1 } }, h('div', { class: 't', text: m.text }),
-          h('div', { class: 'muted tiny', text: [m.time, `${m.kcal} kcal`, `${m.protein} g protein`, m.unknown.length ? `not found: ${m.unknown.join(', ')}` : null].filter(Boolean).join(' · ') })))),
-        ...d.pending.map((m) => { const t = NE().addUp(m.parsed.items); return h('div', { class: 'item' }, h('div', { style: { minWidth: 0, flex: 1 } }, h('div', { class: 't', text: m.text }),
-          h('div', { class: 'muted tiny', text: [m.time, `${Math.round(t.kcal)} kcal`, `${Math.round(t.protein * 10) / 10} g protein`, 'waiting for your PC', m.parsed.unknown.length ? `not found: ${m.parsed.unknown.join(', ')}` : null].filter(Boolean).join(' · ') }))); }),
+        ...d.meals.map((m) => mealRow(m, false)),
+        ...d.pending.map((m) => { const t = NE().addUp(m.parsed.items); return mealRow({ uid: m.uid, text: m.text, time: m.time, kcal: Math.round(t.kcal), protein: Math.round(t.protein * 10) / 10, unknown: m.parsed.unknown }, true); }),
       ] : h('div', { class: 'empty', text: 'Nothing yet. Tap + Meal and say what you had.' })),
-    h('div', { class: 'card' }, h('div', { class: 'td-h', text: 'Today’s nutrients' }), macros.map(barRow),
-      h('details', {}, h('summary', { class: 'small muted', text: 'Vitamins and minerals' }), micros.map(barRow))),
+    h('div', { class: 'card' }, h('div', { class: 'td-h', text: 'Today’s nutrients' }), h('p', { class: 'muted tiny', text: 'Tap a nutrient to set your own target. Red: under 60% of it.' }), macros.map(barRow),
+      h('details', low.length && started ? { open: true } : {}, h('summary', { class: 'small muted', text: 'Vitamins and minerals' }), micros.map(barRow))),
     h('div', { class: 'card' }, h('div', { class: 'spread' }, h('div', { class: 'td-h', text: 'Blood pressure' }), h('button', { class: 'pillbtn', onclick: () => bpSheet(ctx) }, '+ Add')),
       lastBp ? h('div', { class: 'item' }, h('div', {}, h('b', { style: { fontSize: '20px' }, text: `${lastBp.sys}/${lastBp.dia}` }), h('div', { class: 'muted tiny', text: [lastBp.date, lastBp.time, lastBp.pulse ? `pulse ${lastBp.pulse}` : null, lastBp.waiting ? 'waiting for your PC' : lastBp.level].filter(Boolean).join(' · ') })))
         : h('div', { class: 'empty', text: 'No readings yet.' }),
@@ -62,11 +84,16 @@ export async function healthPhoneView(ctx) {
     addPill(() => mealSheet(ctx, v), '+ Meal'));
 }
 
-function mealSheet(ctx, v) {
+function mealSheet(ctx, v, editing) {
   const { h, api, sheet, put, soundAdd, toast, render } = ctx;
-  const { body, close } = sheet('What did you eat?');
-  const ta = h('textarea', { rows: 3, placeholder: 'e.g. 100 g quinoa with 200 g chicken, one B12 tablet', 'aria-label': 'What you ate', style: { width: '100%', fontSize: '17px' } });
-  const time = h('input', { type: 'time', value: nowTime(), 'aria-label': 'Time' });
+  const { body, close } = sheet(editing ? 'Change this meal' : 'What did you eat?');
+  const ta = h('textarea', { rows: 3, placeholder: 'e.g. 150 g quinoa with a katori of chicken curry', 'aria-label': 'What you ate', style: { width: '100%', fontSize: '17px' }, value: editing ? editing.text : '' });
+  const time = h('input', { type: 'time', value: editing ? editing.time || '' : nowTime(), 'aria-label': 'Time' });
+  const usual = v.meals?.usual || []; const tags = v.meals?.tags || NE().TAGS || [];
+  const addText = (t) => { const cur = ta.value.trim(); ta.value = cur ? `${cur.replace(/[,\s]+$/, '')}, ${t}` : t; show(); };
+  const morning = new Date().getHours() < 11;
+  const pick = h('select', { 'aria-label': 'My usual', onchange: () => { const u = usual[Number(pick.value)]; if (u) { ta.value = u.text; show(); } } },
+    h('option', { value: '', text: 'My usual…' }), ...usual.map((u, i) => h('option', { value: String(i), text: `${u.name}${u.morning ? ' (breakfast)' : ''}` })));
   const prev = h('div', { class: 'small' }); const err = h('p', { class: 'err' });
   const show = () => {
     const t = ta.value.trim(); if (!t) { prev.replaceChildren(); return; }
@@ -76,10 +103,32 @@ function mealSheet(ctx, v) {
       ...(r.items.length ? [h('div', { class: 'spread small', style: { marginTop: '6px' } }, h('b', { text: `${Math.round(tot.kcal)} kcal` }), h('b', { text: `${Math.round(tot.protein)} g protein` }))] : []));
   };
   ta.addEventListener('input', show);
-  const save = async () => { try { await api('meal.add', { text: ta.value, time: time.value }); soundAdd(); close(); toast('Meal added'); render(true); } catch (e) { err.textContent = e.message; } };
-  put(body, h('p', { class: 'muted tiny', text: 'Tip: tap the microphone on the keyboard and just say it.' }), ta, h('label', { class: 'lbl' }, h('span', { class: 'muted small', text: 'Time' }), time), prev, err,
-    h('button', { class: 'btn primary', style: { width: '100%', marginTop: '8px' }, onclick: save }, 'Add meal'));
-  setTimeout(() => ta.focus(), 250);
+  const m0 = !editing && morning ? usual.findIndex((u) => u.morning) : -1;
+  if (m0 >= 0) { pick.value = String(m0); ta.value = usual[m0].text; }
+  const save = async () => { try {
+    if (editing) await api('meal.update', { uid: editing.uid, text: ta.value, time: time.value }); else await api('meal.add', { text: ta.value, time: time.value });
+    soundAdd(); close(); toast(editing ? 'Meal changed' : 'Meal added'); render(true); } catch (e) { err.textContent = e.message; } };
+  const del = async () => { if (!confirm('Delete this meal?')) return; try { await api('meal.delete', { uid: editing.uid }); close(); toast('Meal deleted'); render(true); } catch (e) { err.textContent = e.message; } };
+  put(body, usual.length ? pick : null, h('p', { class: 'muted tiny', text: m0 >= 0 ? 'Your usual breakfast is filled in. Change it, or tap the microphone and just say it.' : 'Tip: tap the microphone on the keyboard and just say it.' }), ta,
+    h('div', { class: 'tagrow' }, tags.map(([label, text]) => h('button', { class: 'tag', type: 'button', onclick: () => addText(text) }, `#${label}`))),
+    h('label', { class: 'lbl' }, h('span', { class: 'muted small', text: 'Time' }), time), prev, err,
+    h('button', { class: 'btn primary', style: { width: '100%', marginTop: '8px' }, onclick: save }, editing ? 'Save changes' : 'Add meal'),
+    editing ? h('button', { class: 'btn', style: { width: '100%', marginTop: '8px', color: '#e11d48' }, onclick: del }, 'Delete meal') : null);
+  show();
+  if (!editing && m0 < 0) setTimeout(() => ta.focus(), 250);
+}
+
+function targetSheet(ctx, x) {
+  const { h, api, sheet, put, toast, render } = ctx;
+  const { body, close } = sheet(`${x.name.replace(/ \(.*\)/, '')} target`);
+  const inp = h('input', { type: 'text', inputmode: 'decimal', value: x.target != null ? String(x.target) : '', 'aria-label': `Your target in ${x.unit}`, style: { fontSize: '22px', width: '100%' } });
+  const err = h('p', { class: 'err' });
+  const save = async (value) => { try { await api('nutrition.target', { key: x.key, value }); close(); toast('Target saved'); render(true); } catch (e) { err.textContent = e.message; } };
+  put(body, h('p', { class: 'muted small', text: `Today: ${fmt(x.have, x.unit)}.${x.reference ? ` Usual amount: ${fmt(x.reference, x.unit)} a day.` : ''}` }),
+    h('label', { class: 'lbl' }, h('span', { class: 'muted small', text: `Your target (${x.unit} a day)` }), inp), err,
+    h('button', { class: 'btn primary', style: { width: '100%', marginTop: '8px' }, onclick: () => save(inp.value.trim()) }, 'Save target'),
+    x.yours ? h('button', { class: 'btn', style: { width: '100%', marginTop: '8px' }, onclick: () => save(null) }, 'Use the usual amount') : null);
+  setTimeout(() => { inp.focus(); inp.select(); }, 250);
 }
 
 function bpSheet(ctx) {
