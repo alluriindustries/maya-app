@@ -308,7 +308,28 @@ export function createLocalApi({ load, save, fetch }) {
     // Private ledger: the PC's copy; entries added here are queued and added by the PC (once).
     'ledger.view': () => {
       const v = view().ledger || fail('Update MAYA on your PC to see the private ledger on the phone.');
-      return { ...v, adding: Object.values(data.pendingLedgerOps || {}), generatedAt: data.view.generatedAt };
+      const ops = Object.values(data.pendingLedgerOps || {});
+      const flips = Object.fromEntries(ops.filter((x) => x.inc).map((x) => [x.entryUid, x.included]));
+      // Ticks changed here count at once; the PC confirms them on the next sync.
+      const entries = v.entries.map((e) => (e.uid in flips ? { ...e, included: flips[e.uid], waiting: true } : e));
+      let borrowed = 0; let paid = 0; let owing = 0; const asc = [...entries].reverse().map((e) => {
+        if (e.included !== false) { if (e.kind === 'borrowed') { borrowed += e.cad.minor; owing += e.cad.minor; } else { paid += e.cad.minor; owing -= e.cad.minor; } }
+        return { ...e, owing: { ...e.owing, minor: owing, fmt: (owing / 100).toFixed(2) } };
+      });
+      const m = (minor) => ({ minor, fmt: (minor / 100).toFixed(2), currency: 'CAD' });
+      return { ...v, entries: asc.reverse(), borrowed: m(borrowed), paid: m(paid), owing: m(owing), leftOut: entries.filter((e) => e.included === false).length,
+        adding: ops.filter((x) => !x.inc), generatedAt: data.view.generatedAt };
+    },
+    'ledger.include': (p) => {
+      const entryUid = String(p.uid || ''); if (!/^[A-Za-z0-9_-]{4,40}$/.test(entryUid)) fail('Choose an entry');
+      data.pendingLedgerOps ||= {};
+      for (const [k, x] of Object.entries(data.pendingLedgerOps)) if (x.inc && x.entryUid === entryUid) { delete data.pendingLedgerOps[k]; data.outbox = data.outbox.filter((o) => o.uid !== k); }
+      const pc = (view().ledger?.entries || []).find((e) => e.uid === entryUid);
+      if (pc && (pc.included !== false) === !!p.included) return done({ queued: false }); // back to what the PC has
+      const uid = `ph${randomId(12)}`;
+      data.pendingLedgerOps[uid] = { uid, todo: true, inc: true, entryUid, included: !!p.included, createdAt: stamp() };
+      queue({ uid, t: 'ledger.include', input: { entryUid, included: !!p.included } });
+      return done({ queued: true });
     },
     'ledger.add': (p) => {
       if (!['borrowed', 'paid'].includes(p.kind)) fail('Choose Borrowed or Paid back');

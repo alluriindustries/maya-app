@@ -72,6 +72,9 @@ const P = {
   bills: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3',
   todo: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11',
   plus: 'M12 5v14M5 12h14', worth: 'M3 17l6-6 4 4 8-8M15 7h6v6',
+  health: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10zM8.5 11h2l1-2 1.5 4 1-2h1.5',
+  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+  gear: 'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM19.4 13.5l1.6 1.2-2 3.4-1.9-.7a7 7 0 0 1-1.7 1l-.3 2h-4l-.3-2a7 7 0 0 1-1.7-1l-1.9.7-2-3.4 1.6-1.2a7 7 0 0 1 0-3l-1.6-1.2 2-3.4 1.9.7a7 7 0 0 1 1.7-1l.3-2h4l.3 2a7 7 0 0 1 1.7 1l1.9-.7 2 3.4-1.6 1.2a7 7 0 0 1 0 3z',
   back: 'M15 18l-6-6 6-6', chev: 'M9 6l6 6-6 6', refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
 };
 const ico = (d, size = 22) => h('svg', { viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, h('path', { d }));
@@ -79,12 +82,24 @@ const ico = (d, size = 22) => h('svg', { viewBox: '0 0 24 24', width: size, heig
 // ---------------------------------------------------------------- state & shell
 const state = { tab: 'home', month: today().slice(0, 7), settings: null, cats: [], me: null, currencies: [] };
 
+// Bottom bar: every module in one strip you swipe left and right; the + (add expense) stays put on the left.
+const TABS = [['home', 'Home', 'home'], ['todo', 'To-do', 'todo'], ['bills', 'Bills', 'bills'], ['loans', 'Loans', 'loans'], ['health', 'Health', 'health'],
+  ['networth', 'Net worth', 'worth'], ['ledger', 'Ledger', 'lock'], ['report', 'Report', 'report'], ['jobs', 'Jobs', 'jobs'], ['settings', 'Settings', 'gear']];
+let tabScroll = 0;
 function shell(content) {
-  const tab = (id, label, d) => h('button', { class: `tab ${state.tab === id ? 'on' : ''}`, onclick: () => go(id), 'aria-label': label }, ico(d), label);
-  clear(app).append(h('div', { class: 'page' }, content),
-    h('nav', { class: 'tabs' }, tab('home', 'Home', P.home), tab('todo', 'To-do', P.todo), tab('bills', 'Bills', P.bills),
-      h('button', { class: 'fab', 'aria-label': 'Add expense', onclick: () => addExpense() }, '+'),
-      tab('loans', 'Loans', P.loans), tab('jobs', 'Jobs', P.jobs)));
+  const tab = ([id, label, icon]) => h('button', { class: `tab ${state.tab === id ? 'on' : ''}`, 'data-tab': id, 'aria-label': label, 'aria-current': state.tab === id ? 'page' : null,
+    onclick: () => (id === 'settings' ? settingsSheet() : go(id)) }, ico(P[icon]), h('span', { text: label }));
+  const strip = h('div', { class: 'tabstrip', role: 'tablist' }, TABS.map(tab));
+  strip.addEventListener('scroll', () => { tabScroll = strip.scrollLeft; strip.parentElement?.classList.toggle('more-left', strip.scrollLeft > 4); strip.parentElement?.classList.toggle('more-right', strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 4); }, { passive: true });
+  const nav = h('nav', { class: 'tabs' }, h('button', { class: 'fab', 'aria-label': 'Add expense', onclick: () => addExpense() }, '+'), strip);
+  clear(app).append(h('div', { class: 'page' }, content), nav);
+  // keep where you had scrolled to, and make sure the screen you are on is in view
+  strip.scrollLeft = tabScroll;
+  requestAnimationFrame(() => {
+    const on = strip.querySelector('.tab.on');
+    if (on && (on.offsetLeft < strip.scrollLeft || on.offsetLeft + on.offsetWidth > strip.scrollLeft + strip.clientWidth)) strip.scrollLeft = on.offsetLeft - (strip.clientWidth - on.offsetWidth) / 2;
+    strip.dispatchEvent(new Event('scroll'));
+  });
 }
 function go(tab) { state.tab = tab; render(); window.scrollTo(0, 0); }
 function loading() { return h('div', {}, h('div', { class: 'skeleton', style: { height: '200px', marginTop: '20px' } }), h('div', { class: 'skeleton' }), h('div', { class: 'skeleton' })); }

@@ -2,7 +2,8 @@
 // added by the PC once. App helpers come in through ctx.
 export const cad = (x) => { try { return new Intl.NumberFormat('en-CA', { style: 'currency', currency: x.currency, currencyDisplay: 'narrowSymbol' }).format(Number(x.fmt)); } catch { return `${x.fmt} ${x.currency}`; } };
 export async function ledgerPhoneView(ctx) {
-  const { h, api, go, ico, P, syncChipEl, addPill } = ctx;
+  const { h, api, go, ico, P, syncChipEl, addPill, render, toast } = ctx;
+  const flip = async (e, on) => { try { await api('ledger.include', { uid: e.uid, included: on }); render(true); } catch (x) { toast(x.message); } };
   let v;
   const bar = h('div', { class: 'bar' }, h('button', { class: 'chip', 'aria-label': 'Back', onclick: () => go('loans') }, ico(P.back, 16)), h('h1', { text: 'Private ledger' }), syncChipEl());
   try { v = await api('ledger.view'); } catch (e) { return h('div', {}, bar, h('div', { class: 'card' }, h('div', { class: 'empty', text: e.message }))); }
@@ -11,10 +12,11 @@ export async function ledgerPhoneView(ctx) {
       h('div', { class: 'spread nwnet' }, h('span', { class: 'muted', text: 'Borrowed' }), h('b', { style: { color: '#ea580c' }, text: cad(v.borrowed) })),
       h('div', { class: 'spread' }, h('span', { class: 'muted', text: 'Paid back' }), h('b', { style: { color: '#16a34a' }, text: cad(v.paid) }))),
     v.adding.length ? h('div', { class: 'card td-card' }, h('div', { class: 'td-h', text: 'Waiting for your PC' }), v.adding.map((a) => h('div', { class: 'item' }, h('div', { class: 't', text: `${a.date} · ${a.kind === 'borrowed' ? 'Borrowed' : 'Paid back'} ${a.amount} ${a.currency}` })))) : null,
-    h('div', { class: 'card' }, v.entries.length ? v.entries.map((e) => h('div', { class: 'item' },
+    h('div', { class: 'card' }, v.entries.length ? [h('p', { class: 'muted tiny', text: `Tick an entry to count it in the total.${v.leftOut ? ` ${v.leftOut} left out.` : ''}` }), ...v.entries.map((e) => { const on = e.included !== false; return h('div', { class: `item pl-item ${on ? '' : 'pl-out'}` },
+      h('label', { class: 'pl-check' }, h('input', { type: 'checkbox', checked: on, 'aria-label': `Include the ${e.date} entry in the total`, onchange: (ev) => flip(e, ev.target.checked) })),
       h('div', { style: { minWidth: 0, flex: 1 } }, h('div', { class: 't', text: e.kind === 'borrowed' ? 'Borrowed' : 'Paid back' }),
-        h('div', { class: 'muted tiny', text: [e.date, e.currency !== 'CAD' ? `${e.amount.fmt} ${e.currency}` : null, e.note].filter(Boolean).join(' · ') })),
-      h('div', { style: { textAlign: 'right' } }, h('b', { style: { color: e.kind === 'borrowed' ? '#ea580c' : '#16a34a' }, text: `${e.kind === 'borrowed' ? '+' : '−'}${cad(e.cad)}` }), h('div', { class: 'muted tiny', text: `owing ${cad(e.owing)}` }))))
+        h('div', { class: 'muted tiny', text: [e.date, e.currency !== 'CAD' ? `${e.amount.fmt} ${e.currency}` : null, e.note, e.waiting ? 'waiting for your PC' : null].filter(Boolean).join(' · ') })),
+      h('div', { style: { textAlign: 'right' } }, h('b', { class: 'pl-amt', style: { color: e.kind === 'borrowed' ? '#ea580c' : '#16a34a' }, text: `${e.kind === 'borrowed' ? '+' : '−'}${cad(e.cad)}` }), h('div', { class: 'muted tiny', text: on ? `owing ${cad(e.owing)}` : 'not counted' }))); })]
       : h('div', { class: 'empty', text: 'Nothing yet. Tap + Add.' })),
     h('p', { class: 'muted tiny', style: { textAlign: 'center' }, text: 'Private: not counted in loans or net worth. Edit entries on your PC.' }),
     addPill(() => ledgerAddSheet(ctx)));
