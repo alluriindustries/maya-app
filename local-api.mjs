@@ -232,7 +232,10 @@ export function createLocalApi({ load, save, fetch }) {
       const water = ops.filter((x) => x.t === 'water.add');
       const edits = Object.fromEntries(ops.filter((x) => x.t === 'meal.update' || x.t === 'meal.delete').map((x) => [x.mealUid, x]));
       const targets = Object.fromEntries(ops.filter((x) => x.t === 'nutrition.target').map((x) => [x.key, x.value]));
-      return { ...v, pendingWater: water, pendingEdits: edits, pendingTargets: targets, pendingMeals: ops.filter((x) => x.t === 'meal.add'), pendingBp: Object.values(data.pendingHealthOps || {}).filter((x) => x.t === 'bp.add'), generatedAt: data.view.generatedAt };
+      // foods saved on this phone (label, scan, recipe) count at once, before the PC has them
+      const newFoods = ops.filter((x) => x.t === 'food.label' || x.t === 'food.recipe').map((x) => ({ ...x.food, pending: true }));
+      const meals = v.meals ? { ...v.meals, foods: [...(v.meals.foods || []).filter((f) => !newFoods.some((n) => n.name.toLowerCase() === f.name.toLowerCase())), ...newFoods] } : v.meals;
+      return { ...v, meals, pendingFoods: newFoods, pendingWater: water, pendingEdits: edits, pendingTargets: targets, pendingMeals: ops.filter((x) => x.t === 'meal.add'), pendingBp: Object.values(data.pendingHealthOps || {}).filter((x) => x.t === 'bp.add'), generatedAt: data.view.generatedAt };
     },
     'meal.add': (p) => {
       const text = String(p.text || '').trim().slice(0, 1000); if (text.length < 2) fail('Say or type what you had');
@@ -268,6 +271,28 @@ export function createLocalApi({ load, save, fetch }) {
       data.pendingHealthOps[uid] = { uid, todo: true, t: 'meal.delete', mealUid: p.uid, createdAt: stamp() };
       queue({ uid, t: 'meal.delete', input: { mealUid: p.uid } });
       return done({ queued: true });
+    },
+    // A food from a Nutrition Facts label (typed in, or filled in by a barcode scan), or your recipe: worked out here with
+    // the same engine as the PC, so meals can use it at once; the PC saves it once.
+    'food.label': (p) => {
+      const N = globalThis.MayaNutrition || fail('Update the app to add foods on the phone');
+      const input = { name: String(p.name || '').slice(0, 60), aliases: String(p.aliases || '').slice(0, 400), servingText: String(p.servingText || '').slice(0, 60), servingG: p.servingG, per: {}, barcode: /^\d{8,14}$/.test(String(p.barcode || '')) ? String(p.barcode) : null };
+      for (const [k] of N.LABEL_FIELDS) if (p.per && p.per[k] !== undefined && p.per[k] !== '') input.per[k] = String(p.per[k]).trim();
+      let food; try { food = N.labelToFood({ ...input, aliases: [...input.aliases.split(','), input.name].map((a) => a.trim().toLowerCase()).filter(Boolean), source: input.barcode ? 'scan' : 'label' }); } catch (e) { fail(e.message); }
+      const uid = `ph${randomId(12)}`; data.pendingHealthOps ||= {};
+      data.pendingHealthOps[uid] = { uid, todo: true, t: 'food.label', food, createdAt: stamp() };
+      queue({ uid, t: 'food.label', input });
+      return done({ queued: true, food });
+    },
+    'food.recipe': (p) => {
+      const N = globalThis.MayaNutrition || fail('Update the app to add recipes on the phone');
+      const input = { name: String(p.name || '').slice(0, 60), aliases: String(p.aliases || '').slice(0, 400), ingredients: String(p.ingredients || '').slice(0, 2000), servings: p.servings, servingName: String(p.servingName || 'serving').slice(0, 30), cookedG: p.cookedG || null };
+      const foods = view().health?.meals?.foods || [];
+      let r; try { r = N.recipeToFood({ ...input, aliases: input.aliases.split(',').map((a) => a.trim().toLowerCase()).filter(Boolean), custom: foods }); } catch (e) { fail(e.message); }
+      const uid = `ph${randomId(12)}`; data.pendingHealthOps ||= {};
+      data.pendingHealthOps[uid] = { uid, todo: true, t: 'food.recipe', food: r.food, createdAt: stamp() };
+      queue({ uid, t: 'food.recipe', input });
+      return done({ queued: true, food: r.food, perServing: r.perServing });
     },
     'water.add': (p) => {
       const ml = Math.round(Number(p.ml)); if (!(ml >= 25 && ml <= 5000)) fail('Enter how much, 25 to 5000 ml');

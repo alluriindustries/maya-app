@@ -1,7 +1,9 @@
 // Phone: Health today — meals (type or use the keyboard microphone), nutrients against your targets, and blood
 // pressure readings. The PC keeps everything; what you add here is worked out at once with the same nutrition engine
 // (nutrition.js) and added by the PC once. App helpers come in through ctx.
+import { startScanner } from './barcode.mjs';
 const NE = () => globalThis.MayaNutrition;
+const QSHORT = { label: '✓ label', own: '✓ your food', recipe: 'recipe', estimate: 'estimate' };
 const localDay = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const nowTime = () => new Date().toTimeString().slice(0, 5);
 const fmt = (v, unit) => `${v >= 100 ? Math.round(v).toLocaleString('en-CA') : Math.round(v * 10) / 10}${unit === 'kcal' ? '' : ` ${unit}`}`;
@@ -23,7 +25,7 @@ function todayFrom(v) {
     const e = edits[m.uid]; if (!e) { meals.push(m); continue; }
     for (const k of N.KEYS) totals[k] -= (m.nutrients && m.nutrients[k]) || 0;
     if (e.t === 'meal.update') { const r = N.parseMeal(e.text, foods); const n = N.addUp(r.items); for (const k of N.KEYS) totals[k] += n[k] || 0;
-      meals.push({ ...m, text: e.text, time: e.time, kcal: Math.round(n.kcal), protein: Math.round(n.protein * 10) / 10, unknown: r.unknown, waiting: true }); }
+      meals.push({ ...m, text: e.text, time: e.time, kcal: Math.round(n.kcal), protein: Math.round(n.protein * 10) / 10, unknown: r.unknown, quality: N.mealQuality(r.items), waiting: true }); }
   }
   const extra = N.addUp(pending.flatMap((p) => p.parsed.items));
   for (const k of N.KEYS) totals[k] = Math.max(0, totals[k] + (extra[k] || 0));
@@ -53,7 +55,7 @@ export async function healthPhoneView(ctx) {
   const addW = async (ml) => { try { await api('water.add', { ml }); ctx.soundAdd(); render(true); } catch (e) { ctx.toast(e.message); } };
   const undoW = async () => { try { await api('water.undo'); render(true); } catch (e) { ctx.toast(e.message); } };
   const mealRow = (m, waiting) => h('div', { class: 'item', role: 'button', tabindex: 0, onclick: () => mealSheet(ctx, v, m) }, h('div', { style: { minWidth: 0, flex: 1 } }, h('div', { class: 't', text: m.text }),
-    h('div', { class: 'muted tiny', text: [m.time, `${m.kcal} kcal`, `${m.protein} g protein`, waiting || m.waiting ? 'waiting for your PC' : null, m.unknown.length ? `not found: ${m.unknown.join(', ')}` : null].filter(Boolean).join(' · ') })),
+    h('div', { class: 'muted tiny', text: [m.time, `${m.kcal} kcal`, `${m.protein} g protein`, QSHORT[m.quality] || null, waiting || m.waiting ? 'waiting for your PC' : null, m.unknown.length ? `not found: ${m.unknown.join(', ')}` : null].filter(Boolean).join(' · ') })),
     h('span', { class: 'muted tiny', text: 'Edit' }));
   const lastBp = [...v.pendingBp.map((b) => ({ ...b, waiting: true })), ...(v.bp || [])][0];
 
@@ -72,7 +74,7 @@ export async function healthPhoneView(ctx) {
     h('div', { class: 'card' }, h('div', { class: 'td-h', text: 'Meals today' }),
       d.meals.length || d.pending.length ? [
         ...d.meals.map((m) => mealRow(m, false)),
-        ...d.pending.map((m) => { const t = NE().addUp(m.parsed.items); return mealRow({ uid: m.uid, text: m.text, time: m.time, kcal: Math.round(t.kcal), protein: Math.round(t.protein * 10) / 10, unknown: m.parsed.unknown }, true); }),
+        ...d.pending.map((m) => { const t = NE().addUp(m.parsed.items); return mealRow({ uid: m.uid, text: m.text, time: m.time, kcal: Math.round(t.kcal), protein: Math.round(t.protein * 10) / 10, unknown: m.parsed.unknown, quality: NE().mealQuality(m.parsed.items) }, true); }),
       ] : h('div', { class: 'empty', text: 'Nothing yet. Tap + Meal and say what you had.' })),
     h('div', { class: 'card' }, h('div', { class: 'td-h', text: 'Today’s nutrients' }), h('p', { class: 'muted tiny', text: 'Tap a nutrient to set your own target. Red: under 60% of it.' }), macros.map(barRow),
       h('details', low.length && started ? { open: true } : {}, h('summary', { class: 'small muted', text: 'Vitamins and minerals' }), micros.map(barRow))),
@@ -99,7 +101,7 @@ function mealSheet(ctx, v, editing) {
     const t = ta.value.trim(); if (!t) { prev.replaceChildren(); return; }
     const r = NE().parseMeal(t, v.meals?.foods || []); const tot = NE().addUp(r.items);
     prev.replaceChildren(...r.items.map((i) => h('div', { class: 'spread tiny', style: { padding: '3px 0' } }, h('span', { text: `${i.name}${i.grams ? ` · ${i.grams} g` : i.count ? ` × ${i.count}` : ''}` }), h('span', { class: 'muted', text: `${Math.round(i.nutrients.protein || 0)} g protein` }))),
-      ...r.unknown.map((u) => h('div', { class: 'tiny bad-text', text: `Not found: “${u}” — add it as your own food on the PC` })),
+      ...r.unknown.map((u) => h('button', { class: 'tag bad', type: 'button', onclick: () => newFoodSheet(ctx, v, u) }, `Not found: “${u}” — add it`)),
       ...(r.items.length ? [h('div', { class: 'spread small', style: { marginTop: '6px' } }, h('b', { text: `${Math.round(tot.kcal)} kcal` }), h('b', { text: `${Math.round(tot.protein)} g protein` }))] : []));
   };
   ta.addEventListener('input', show);
@@ -111,6 +113,7 @@ function mealSheet(ctx, v, editing) {
   const del = async () => { if (!confirm('Delete this meal?')) return; try { await api('meal.delete', { uid: editing.uid }); close(); toast('Meal deleted'); render(true); } catch (e) { err.textContent = e.message; } };
   put(body, usual.length ? pick : null, h('p', { class: 'muted tiny', text: m0 >= 0 ? 'Your usual breakfast is filled in. Change it, or tap the microphone and just say it.' : 'Tip: tap the microphone on the keyboard and just say it.' }), ta,
     h('div', { class: 'tagrow' }, tags.map(([label, text]) => h('button', { class: 'tag', type: 'button', onclick: () => addText(text) }, `#${label}`))),
+    h('button', { class: 'linkbtn', type: 'button', style: { margin: '2px 0 6px' }, onclick: () => newFoodSheet(ctx, v, '') }, '＋ New food: scan a barcode, a label or your recipe'),
     h('label', { class: 'lbl' }, h('span', { class: 'muted small', text: 'Time' }), time), prev, err,
     h('button', { class: 'btn primary', style: { width: '100%', marginTop: '8px' }, onclick: save }, editing ? 'Save changes' : 'Add meal'),
     editing ? h('button', { class: 'btn', style: { width: '100%', marginTop: '8px', color: '#e11d48' }, onclick: del }, 'Delete meal') : null);
@@ -154,4 +157,102 @@ export function healthCard(ctx, view) {
     return h('div', { class: 'insight', onclick: () => go('health') }, h('span', { text: '🍽️' }), h('div', { class: 'small' }, h('div', { class: 'muted tiny', text: 'Health today' }),
       h('b', { text: d.meals.length ? `${Math.round(p.have)} g protein · ${Math.round(p.left || 0)} g to go` : 'Log a meal or blood pressure' })), h('button', { class: 'pillbtn' }, 'Open'));
   } catch { return null; }
+}
+
+
+// ---------------------------------------------------------------- new foods: barcode, label, recipe
+function newFoodSheet(ctx, v, name) {
+  const { h, sheet, put } = ctx;
+  const { body, close } = sheet(name ? `Add “${name}”` : 'Add a food');
+  const opt = (icon, title, sub, fn) => h('button', { class: 'choice', type: 'button', onclick: () => { close(); setTimeout(fn, 280); } }, h('span', { class: 'choice-ic', text: icon }), h('span', {}, h('b', { text: title }), h('span', { class: 'muted tiny', text: sub })));
+  put(body,
+    opt('▥', 'Scan the barcode', 'Packaged food: point the camera at it. Exact numbers from the label.', () => scanSheet(ctx, v, name)),
+    opt('≣', 'Type the Nutrition Facts', 'Copy the numbers from the package, about 30 seconds.', () => labelSheet(ctx, v, { name })),
+    opt('🍲', 'Your recipe', 'Home cooking: list the ingredients once, MAYA works out each serving.', () => recipeSheet(ctx, v, { name })));
+}
+
+async function lookup(code) {
+  let res;
+  try { res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=code,product_name,generic_name,brands,serving_size,serving_quantity,serving_quantity_unit,nutriments`); }
+  catch { throw new Error('Could not reach Open Food Facts. Check the internet, or type the label in.'); }
+  if (res.status === 404) return { code, found: false };
+  if (!res.ok) throw new Error(`Open Food Facts did not answer (${res.status}). Try again, or type the label in.`);
+  const r = NE().fromOpenFoodFacts(await res.json().catch(() => null), code);
+  return r ? { found: true, ...r } : { code, found: false };
+}
+
+function scanSheet(ctx, v, name) {
+  const { h, sheet, put, toast } = ctx;
+  const { body, close } = sheet('Scan the barcode');
+  const video = h('video', { class: 'scan-video', playsinline: true, muted: true, autoplay: true, 'aria-label': 'Camera' });
+  const msg = h('p', { class: 'muted tiny', text: 'Hold the barcode inside the box, about a hand away, in good light.' });
+  const code = h('input', { type: 'text', inputmode: 'numeric', maxlength: 14, placeholder: 'or type the numbers under the bars', 'aria-label': 'Barcode number' });
+  const err = h('p', { class: 'err' });
+  let stop = () => {};
+  const found = async (c) => {
+    stop(); msg.textContent = `Barcode ${c} — looking it up…`; err.textContent = '';
+    try {
+      const r = await lookup(c);
+      close();
+      setTimeout(() => {
+        if (!r.found || r.empty) { toast(r.found ? 'Found, but without nutrition numbers — type the label' : 'Not in Open Food Facts yet — type the label'); labelSheet(ctx, v, { name: r.name || name, barcode: c }); }
+        else labelSheet(ctx, v, { name: r.name, servingText: r.servingText, servingG: r.servingG, per: r.per, barcode: c, fromScan: true });
+      }, 280);
+    } catch (e) { err.textContent = e.message; }
+  };
+  const go = () => { const c = code.value.replace(/\D/g, ''); if (!/^\d{8,14}$/.test(c)) { err.textContent = 'A barcode has 8 to 14 digits'; return; } found(c); };
+  put(body, h('div', { class: 'scan-box' }, video, h('div', { class: 'scan-guide' })), msg,
+    h('div', { class: 'row', style: { gap: '8px' } }, code, h('button', { class: 'btn', type: 'button', onclick: go }, 'Look up')), err,
+    h('p', { class: 'muted tiny', text: 'Only the barcode number is sent, to Open Food Facts (a free, open food database).' }));
+  startScanner(video, found, (m) => { msg.textContent = m; }).then((s) => { stop = s; });
+  // stop the camera when the sheet closes
+  const scrim = body.closest('.scrim');
+  if (scrim) new MutationObserver((_, o) => { if (!scrim.isConnected) { stop(); o.disconnect(); } }).observe(document.body, { childList: true, subtree: true });
+}
+
+function labelSheet(ctx, v, pre = {}) {
+  const { h, api, sheet, put, toast, render } = ctx;
+  const N = NE();
+  const { body, close } = sheet(pre.fromScan ? 'Check and save' : 'Nutrition Facts');
+  const inp = (val, ph, mode = 'decimal') => h('input', { type: 'text', inputmode: mode, value: val ?? '', placeholder: ph });
+  const nm = inp(pre.name || '', 'e.g. Liberté kefir 0%', 'text'); const al = inp('', 'e.g. kefir, 0% kefir', 'text');
+  const st = inp(pre.servingText || '', 'e.g. 1 cup (250 mL)', 'text'); const sg = inp(pre.servingG, 'e.g. 250');
+  const lab = (t, el) => h('label', { class: 'lbl' }, h('span', { class: 'muted small', text: t }), el);
+  const ins = {}; const row = ([k, label, unit]) => { ins[k] = inp(pre.per?.[k], unit); return h('label', { class: 'lblrow' }, h('span', { class: 'small', text: label }), ins[k]); };
+  const main = N.LABEL_FIELDS.slice(0, 9); const more = N.LABEL_FIELDS.slice(9);
+  const err = h('p', { class: 'err' });
+  const save = async () => {
+    const per = {}; for (const [k, el] of Object.entries(ins)) if (el.value.trim() !== '') per[k] = el.value.trim();
+    try { const r = await api('food.label', { name: nm.value, aliases: al.value, servingText: st.value, servingG: sg.value.trim(), per, barcode: pre.barcode || null }); close(); toast(`${r.food.name} saved`); render(true); } catch (e) { err.textContent = e.message; }
+  };
+  put(body, pre.fromScan ? h('p', { class: 'small', style: { color: '#16a34a' }, text: 'Found it. Check the numbers against your package, then save.' }) : h('p', { class: 'muted tiny', text: 'Copy the amounts for one serving, as printed on the package.' }),
+    lab('Name', nm), lab('Other words you use (optional)', al), h('div', { class: 'row two' }, lab('Serving size, as printed', st), lab('Serving in g or mL', sg)), h('div', { class: 'card flat' }, main.map(row)), h('details', {}, h('summary', { class: 'small muted', text: 'Vitamins and minerals (optional)' }), h('div', { class: 'card flat' }, more.map(row))), err,
+    h('button', { class: 'btn primary', style: { width: '100%', marginTop: '8px' }, onclick: save }, 'Save food'));
+}
+
+function recipeSheet(ctx, v, pre = {}) {
+  const { h, api, sheet, put, toast, render } = ctx;
+  const N = NE();
+  const { body, close } = sheet('Your recipe');
+  const nm = h('input', { type: 'text', value: pre.name || '', placeholder: 'e.g. My tomato pappu' });
+  const ing = h('textarea', { rows: 6, style: { width: '100%', fontSize: '16px' }, placeholder: 'Ingredients as they go in the pot:\n250 g toor dal\n3 tomatoes, 1 onion\n1 tbsp oil, 1 tsp mustard seeds\nhalf tsp turmeric, 1 tsp salt' });
+  const sv = h('input', { type: 'text', inputmode: 'decimal', value: '4', 'aria-label': 'Servings' });
+  const sn = h('input', { type: 'text', value: 'katori', 'aria-label': 'One serving is a' });
+  const cg = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'optional', 'aria-label': 'Cooked weight in grams' });
+  const prev = h('div', { class: 'small' }); const err = h('p', { class: 'err' });
+  const input = () => ({ name: nm.value || 'Recipe', ingredients: ing.value.replace(/\n/g, ', '), servings: sv.value.trim(), servingName: sn.value, cookedG: cg.value.trim() || null });
+  const show = () => {
+    if (!ing.value.trim()) { prev.replaceChildren(); err.textContent = ''; return; }
+    try {
+      const r = N.recipeToFood({ ...input(), custom: v.meals?.foods || [] }); err.textContent = '';
+      prev.replaceChildren(h('b', { text: `Each ${r.food.serving}: ${Math.round(r.perServing.kcal)} kcal · ${r.perServing.protein} g protein · ${r.perServing.fibre} g fibre` }),
+        h('div', { class: 'muted tiny', text: r.items.map((i) => `${i.name} ${i.grams ? `${i.grams} g` : `× ${i.count}`}`).join(' · ') }));
+    } catch (e) { prev.replaceChildren(); err.textContent = e.message; }
+  };
+  [ing, sv, sn, cg].forEach((el) => el.addEventListener('input', show));
+  const save = async () => { try { const r = await api('food.recipe', { ...input(), name: nm.value }); close(); toast(`${r.food.name} saved`); render(true); } catch (e) { err.textContent = e.message; } };
+  const lbl = (t, el) => h('label', { class: 'lbl' }, h('span', { class: 'muted small', text: t }), el);
+  put(body, h('p', { class: 'muted tiny', text: 'Dal, rice and flour dry; meat and vegetables raw. Say “cooked” only for something already cooked.' }), lbl('Name', nm), lbl('Ingredients', ing),
+    h('div', { class: 'row two' }, lbl('Makes (servings)', sv), lbl('One serving is a', sn)), lbl('Cooked weight of the pot, g (optional)', cg), prev, err,
+    h('button', { class: 'btn primary', style: { width: '100%', marginTop: '8px' }, onclick: save }, 'Save recipe'));
 }

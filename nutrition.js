@@ -41,7 +41,9 @@
 
   // name, aliases, { unit: grams per piece, cup, tbsp, raw: eaten raw by default, dry: the plain word means dry, est }, values per 100 g in KEYS order
   const F = (name, aliases, o, v) => ({ name, aliases, ...o, v });
-  const FOODS = [
+    // per 100 g, nutrients by name (unlisted ones are 0)
+  const N_ = (name, aliases, o, n) => ({ name, aliases, ...o, v: KEYS.map((k) => n[k] || 0) });
+const FOODS = [
     F('Quinoa, cooked', ['quinoa', 'cooked quinoa'], { cup: 185 }, [120, 4.4, 21.3, 1.9, 2.8, 0.9, 0.23, 7, 172, 17, 1.5, 64, 1.1, 0, 0, 0, 0.63, 0, 0.11, 0.11, 0.41, 0.12, 42, 0, 0.09, 0, 2.8, 152]),
     F('Quinoa, dry', ['raw quinoa', 'dry quinoa', 'uncooked quinoa'], { cup: 170 }, [368, 14.1, 64.2, 6.1, 7, 0, 0.7, 5, 563, 47, 4.6, 197, 3.1, 1, 0, 0, 2.4, 0, 0.36, 0.32, 1.52, 0.49, 184, 0, 0.26, 0, 8.5, 457]),
     F('Chicken breast, cooked', ['chicken', 'chicken breast', 'grilled chicken', 'roast chicken', 'boiled chicken'], {}, [165, 31, 0, 3.6, 0, 0, 1, 74, 256, 15, 1, 29, 1, 6, 0, 0.1, 0.27, 0.3, 0.07, 0.11, 13.7, 0.6, 4, 0.34, 0.03, 85, 27.6, 228]),
@@ -123,7 +125,62 @@
     F('Cocoa powder, unsweetened', ['cocoa', 'cocoa powder', 'cacao powder'], { raw: true, tbsp: 5.4, tsp: 1.8 }, [228, 19.6, 57.9, 13.7, 37, 1.8, 8.1, 21, 1524, 128, 13.86, 499, 6.81, 0, 0, 0, 0.1, 2.5, 0.08, 0.24, 2.19, 0.12, 32, 0, 0, 0, 14.3, 734]),
     F('High-protein skim milk (ultra-filtered, 0% fat)', ['high protein milk', 'protein milk', 'zero fat high protein milk', '0% high protein milk', 'fairlife', 'ultrafiltered milk', 'skim milk', 'fat free milk', 'zero fat milk'], { est: true, cup: 250 }, [34, 5.3, 2.5, 0.1, 0, 2.5, 0.1, 50, 165, 150, 0.03, 17, 0.5, 60, 0, 1, 0, 0, 0.04, 0.18, 0.09, 0.04, 5, 0.45, 0, 2, 3, 120]),
     F('Water', ['water', 'glass of water'], { raw: true, cup: 250 }, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
-    F('Olive oil', ['olive oil', 'oil', 'cooking oil'], { tbsp: 13.5 }, [884, 0, 0, 100, 0, 0, 13.8, 2, 1, 1, 0.56, 0, 0, 0, 0, 0, 14.4, 60.2, 0, 0, 0, 0, 0, 0, 0.76, 0, 0, 0]),
+    F('Olive oil', ['olive oil', 'extra virgin olive oil'], { tbsp: 13.5 }, [884, 0, 0, 100, 0, 0, 13.8, 2, 1, 1, 0.56, 0, 0, 0, 0, 0, 14.4, 60.2, 0, 0, 0, 0, 0, 0, 0.76, 0, 0, 0]),
+
+    // ---- cooking ingredients, raw / dry, for your own recipes (USDA FoodData Central and IFCT 2017 values, per 100 g)
+    N_('Rice, white, raw', ['raw rice', 'dry rice', 'uncooked rice', 'raw basmati rice', 'dry basmati rice', 'raw sona masoori', 'sona masoori rice raw', 'rice raw'], { cup: 185, dry: true }, { kcal: 365, protein: 7.1, carbs: 80, fat: 0.7, fibre: 1.3, potassium: 115, calcium: 28, iron: 0.8, magnesium: 25, zinc: 1.1, b1: 0.07, b3: 1.6, phosphorus: 115, selenium: 15 }),
+    N_('Brown rice, raw', ['raw brown rice', 'dry brown rice', 'uncooked brown rice'], { cup: 185, dry: true }, { kcal: 367, protein: 7.5, carbs: 76, fat: 2.7, fibre: 3.4, potassium: 268, calcium: 9, iron: 1.8, magnesium: 143, zinc: 2, b1: 0.4, b3: 5.1, b6: 0.5, phosphorus: 264, selenium: 23 }),
+    N_('Toor dal, dry', ['dry toor dal', 'toor dal dry', 'raw toor dal', 'uncooked toor dal', 'dry kandi pappu', 'raw kandi pappu', 'dry dal', 'raw dal', 'dry tuvar dal', 'dry arhar dal'], { cup: 200, dry: true }, { kcal: 343, protein: 21.7, carbs: 62.8, fat: 1.5, fibre: 15, sugar: 0, sodium: 17, potassium: 1392, calcium: 130, iron: 5.2, magnesium: 183, zinc: 2.8, b1: 0.64, b3: 2.97, b6: 0.28, folate: 456, phosphorus: 367, selenium: 8 }),
+    N_('Moong dal, dry', ['dry moong dal', 'moong dal dry', 'raw moong dal', 'dry pesara pappu', 'raw pesara pappu', 'dry green gram', 'raw green gram', 'dry whole moong', 'dry mung beans'], { cup: 200, dry: true }, { kcal: 347, protein: 23.9, carbs: 62.6, fat: 1.2, fibre: 16.3, sodium: 15, potassium: 1246, calcium: 132, iron: 6.7, magnesium: 189, zinc: 2.7, b1: 0.62, b6: 0.38, folate: 625, phosphorus: 367, selenium: 8 }),
+    N_('Chana dal, dry', ['dry chana dal', 'chana dal dry', 'raw chana dal', 'dry senaga pappu', 'raw senaga pappu', 'dry bengal gram dal'], { cup: 200, dry: true }, { kcal: 360, protein: 20.5, carbs: 60.5, fat: 5.3, fibre: 17, sodium: 24, potassium: 800, calcium: 56, iron: 5.3, magnesium: 120, zinc: 3, folate: 400, phosphorus: 330 }),
+    N_('Urad dal, dry', ['dry urad dal', 'urad dal dry', 'raw urad dal', 'dry minapa pappu', 'raw minapa pappu', 'dry black gram dal', 'dry minappappu'], { cup: 200, dry: true }, { kcal: 341, protein: 25.2, carbs: 59, fat: 1.6, fibre: 18.3, sodium: 38, potassium: 983, calcium: 138, iron: 7.6, magnesium: 267, zinc: 3.4, folate: 216, phosphorus: 379 }),
+    N_('Masoor dal, dry', ['dry masoor dal', 'masoor dal dry', 'raw masoor dal', 'dry red lentils', 'raw red lentils', 'dry lentils', 'raw lentils'], { cup: 190, dry: true }, { kcal: 352, protein: 24.6, carbs: 63.4, fat: 1.1, fibre: 10.7, sodium: 6, potassium: 677, calcium: 35, iron: 6.5, magnesium: 47, zinc: 3.3, b1: 0.87, b6: 0.54, folate: 479, phosphorus: 281 }),
+    N_('Chickpeas, dry', ['dry chickpeas', 'raw chickpeas', 'dry chana', 'dry kabuli chana', 'dry senagalu', 'dry kala chana'], { cup: 200, dry: true }, { kcal: 378, protein: 20.5, carbs: 63, fat: 6, fibre: 12.2, sodium: 24, potassium: 718, calcium: 57, iron: 4.3, magnesium: 79, zinc: 2.8, folate: 557, phosphorus: 252 }),
+    N_('Vegetable oil', ['oil', 'cooking oil', 'vegetable oil', 'sunflower oil', 'groundnut oil', 'peanut oil', 'canola oil', 'rice bran oil', 'sesame oil', 'gingelly oil'], { tbsp: 13.6, tsp: 4.5 }, { kcal: 884, fat: 100, satfat: 11, vitE: 20, vitK: 20 }),
+    N_('Coconut oil', ['coconut oil'], { tbsp: 13.6, tsp: 4.5 }, { kcal: 892, fat: 99, satfat: 82 }),
+    N_('Coconut, fresh grated', ['coconut', 'grated coconut', 'fresh coconut', 'coconut grated', 'kobbari', 'thengai', 'coconut pieces'], { cup: 80, tbsp: 5 }, { kcal: 354, protein: 3.3, carbs: 15.2, fat: 33.5, fibre: 9, sugar: 6.2, satfat: 29.7, sodium: 20, potassium: 356, calcium: 14, iron: 2.4, magnesium: 32, zinc: 1.1, phosphorus: 113, selenium: 10 }),
+    N_('Coconut milk', ['coconut milk', 'canned coconut milk', 'thick coconut milk'], { cup: 240, tbsp: 15 }, { kcal: 197, protein: 2, carbs: 2.8, fat: 21.3, satfat: 18.9, sodium: 13, potassium: 220, iron: 3.3, magnesium: 46 }),
+    N_('Tamarind pulp', ['tamarind', 'tamarind pulp', 'imli', 'chintapandu', 'puli'], { tbsp: 15, tsp: 5 }, { kcal: 239, protein: 2.8, carbs: 62.5, fat: 0.6, fibre: 5.1, sugar: 57, sodium: 28, potassium: 628, calcium: 74, iron: 2.8, magnesium: 92, phosphorus: 113 }),
+    N_('Mustard seeds', ['mustard seeds', 'mustard', 'avalu', 'rai', 'kadugu'], { tsp: 3.5, tbsp: 10 }, { kcal: 508, protein: 26.1, carbs: 28.1, fat: 36.2, fibre: 12.2, calcium: 266, iron: 9.2, magnesium: 370, zinc: 6.1, selenium: 208, phosphorus: 828 }),
+    N_('Cumin seeds', ['cumin', 'cumin seeds', 'jeera', 'jeelakarra', 'jeera seeds'], { tsp: 2, tbsp: 6 }, { kcal: 375, protein: 17.8, carbs: 44.2, fat: 22.3, fibre: 10.5, calcium: 931, iron: 66.4, magnesium: 366, zinc: 4.8 }),
+    N_('Curry leaves', ['curry leaves', 'curry leaf', 'karivepaku', 'kadi patta', 'kariveppilai'], { unit: 2 }, { kcal: 108, protein: 6.1, carbs: 18.7, fat: 1, fibre: 6.4, calcium: 830, iron: 0.9, vitC: 4 }),
+    N_('Turmeric powder', ['turmeric', 'turmeric powder', 'haldi', 'pasupu', 'manjal'], { tsp: 3, tbsp: 9 }, { kcal: 312, protein: 9.7, carbs: 67.1, fat: 3.3, fibre: 22.7, potassium: 2080, calcium: 168, iron: 55, magnesium: 208 }),
+    N_('Red chilli powder', ['chilli powder', 'red chilli powder', 'chili powder', 'karam', 'karam podi', 'mirchi powder', 'red chilli', 'red chillies', 'dry red chilli', 'dry red chillies', 'endu mirapakaya'], { tsp: 2.7, tbsp: 8, unit: 1 }, { kcal: 282, protein: 13.5, carbs: 50, fat: 14.3, fibre: 34.8, sodium: 76, potassium: 1950, iron: 17.3, vitA: 1483, vitE: 29 }),
+    N_('Green chilli', ['green chilli', 'green chillies', 'green chili', 'green chilies', 'pachi mirapakaya', 'pachi mirchi', 'chilli', 'chillies', 'chili'], { unit: 5 }, { kcal: 40, protein: 2, carbs: 9.5, fat: 0.2, fibre: 1.5, potassium: 340, vitC: 242, vitA: 59 }),
+    N_('Garlic', ['garlic', 'garlic clove', 'garlic cloves', 'vellulli', 'lahsun', 'poondu'], { unit: 3, tsp: 3, tbsp: 9 }, { kcal: 149, protein: 6.4, carbs: 33, fat: 0.5, fibre: 2.1, potassium: 401, calcium: 181, vitC: 31, b6: 1.2, selenium: 14 }),
+    N_('Ginger', ['ginger', 'allam', 'adrak', 'inji', 'ginger garlic paste'], { unit: 5, tsp: 3, tbsp: 6 }, { kcal: 80, protein: 1.8, carbs: 17.8, fat: 0.8, fibre: 2, potassium: 415, magnesium: 43, vitC: 5 }),
+    N_('Salt', ['salt', 'table salt', 'uppu'], { tsp: 6, tbsp: 18 }, { sodium: 38758 }),
+    N_('Coriander leaves', ['coriander leaves', 'cilantro', 'kothimeera', 'dhaniya leaves', 'coriander'], { cup: 16, tbsp: 1 }, { kcal: 23, protein: 2.1, carbs: 3.7, fat: 0.5, fibre: 2.8, potassium: 521, calcium: 67, iron: 1.8, vitA: 337, vitC: 27, vitK: 310 }),
+    N_('Coriander powder', ['coriander powder', 'dhaniya powder', 'dhania powder', 'dhaniyalu podi'], { tsp: 2, tbsp: 5 }, { kcal: 298, protein: 12.4, carbs: 55, fat: 17.8, fibre: 41.9, calcium: 709, iron: 16.3, magnesium: 330 }),
+    N_('Masala powder', ['sambar powder', 'rasam powder', 'garam masala', 'curry powder', 'chicken masala', 'masala powder', 'pulusu podi', 'biryani masala', 'meat masala'], { tsp: 2.5, tbsp: 7, est: true }, { kcal: 320, protein: 12, carbs: 50, fat: 12, fibre: 25, iron: 20, calcium: 400 }),
+    N_('Whole wheat flour (atta)', ['atta', 'wheat flour', 'whole wheat flour', 'godhuma pindi', 'chapati flour', 'chakki atta'], { cup: 120, tbsp: 8 }, { kcal: 340, protein: 13.2, carbs: 72, fat: 2.5, fibre: 10.7, potassium: 363, calcium: 34, iron: 3.6, magnesium: 137, zinc: 2.6, b1: 0.5, b3: 5, folate: 44, phosphorus: 357, selenium: 62 }),
+    N_('Ragi flour', ['ragi flour', 'finger millet flour', 'ragi pindi', 'nachni flour', 'ragi atta'], { cup: 120, tbsp: 8 }, { kcal: 320, protein: 7.2, carbs: 66.8, fat: 1.9, fibre: 11.2, calcium: 364, iron: 4.6, magnesium: 146, zinc: 2.5, phosphorus: 210 }),
+    N_('Rava (semolina)', ['rava', 'semolina', 'sooji', 'suji', 'bombay rava', 'upma rava', 'idli rava'], { cup: 170, tbsp: 10 }, { kcal: 360, protein: 12.7, carbs: 72.8, fat: 1.1, fibre: 3.9, potassium: 186, calcium: 17, iron: 1.2, magnesium: 47, zinc: 1.1, phosphorus: 136, selenium: 89 }),
+    N_('Rice flour', ['rice flour', 'biyyam pindi', 'biyyapu pindi'], { cup: 158, tbsp: 10 }, { kcal: 366, protein: 6, carbs: 80, fat: 1.4, fibre: 2.4, potassium: 76, iron: 0.4, magnesium: 35 }),
+    N_('Besan (gram flour)', ['besan', 'gram flour', 'chickpea flour', 'senaga pindi', 'kadalai maavu'], { cup: 92, tbsp: 7 }, { kcal: 387, protein: 22.4, carbs: 57.8, fat: 6.7, fibre: 10.8, potassium: 846, calcium: 45, iron: 4.9, magnesium: 166, zinc: 2.8, folate: 437, phosphorus: 318 }),
+    N_('Jaggery', ['jaggery', 'gur', 'bellam', 'vellam'], { tbsp: 15, tsp: 5 }, { kcal: 383, protein: 0.4, carbs: 98, sugar: 85, fat: 0.1, potassium: 1050, calcium: 80, iron: 2.6, magnesium: 70 }),
+    N_('Poha, raw', ['poha', 'flattened rice', 'atukulu', 'aval', 'avalakki', 'beaten rice'], { cup: 70, dry: true }, { kcal: 346, protein: 6.6, carbs: 77.3, fat: 1.2, fibre: 3.5, iron: 2.7, magnesium: 40 }),
+    N_('Foxtail millet, raw', ['foxtail millet', 'korralu', 'thinai', 'navane', 'kangni', 'millet'], { cup: 200, dry: true }, { kcal: 351, protein: 12.3, carbs: 60.9, fat: 4.3, fibre: 8, calcium: 31, iron: 2.8, magnesium: 81, zinc: 2.4, phosphorus: 290 }),
+    N_('Cabbage', ['cabbage', 'cabbage raw'], { cup: 89, unit: 900 }, { kcal: 25, protein: 1.3, carbs: 5.8, fat: 0.1, fibre: 2.5, sugar: 3.2, sodium: 18, potassium: 170, calcium: 40, vitC: 36.6, vitK: 76, folate: 43 }),
+    N_('Green beans', ['beans', 'green beans', 'french beans', 'string beans', 'beans chikkudu'], { cup: 100 }, { kcal: 31, protein: 1.8, carbs: 7, fat: 0.2, fibre: 2.7, potassium: 211, calcium: 37, iron: 1, vitA: 35, vitC: 12.2, vitK: 43, folate: 33 }),
+    N_('Brinjal', ['brinjal', 'brinjals', 'eggplant', 'vankaya', 'baingan', 'kathirikai'], { unit: 80, cup: 82 }, { kcal: 25, protein: 1, carbs: 5.9, fat: 0.2, fibre: 3, potassium: 229, magnesium: 14, vitK: 3.5, folate: 22 }),
+    N_('Okra', ['okra', 'bhindi', 'bendakaya', 'ladies finger', 'lady finger', 'vendakkai'], { cup: 100, unit: 12 }, { kcal: 33, protein: 1.9, carbs: 7.5, fat: 0.2, fibre: 3.2, potassium: 299, calcium: 82, magnesium: 57, vitA: 36, vitC: 23, vitK: 31, folate: 60 }),
+    N_('Bottle gourd', ['bottle gourd', 'sorakaya', 'lauki', 'sorakkai'], { cup: 116 }, { kcal: 14, protein: 0.6, carbs: 3.4, fat: 0, fibre: 0.5, potassium: 150, calcium: 26, vitC: 10 }),
+    N_('Ridge gourd', ['ridge gourd', 'beerakaya', 'peerkangai', 'turai'], { cup: 100 }, { kcal: 20, protein: 1.2, carbs: 4.4, fat: 0.2, fibre: 1.1, potassium: 139, vitC: 12 }),
+    N_('Ivy gourd', ['ivy gourd', 'dondakaya', 'tindora', 'kovakkai'], { cup: 100, unit: 10 }, { kcal: 18, protein: 1.2, carbs: 3.1, fat: 0.1, fibre: 1.6, calcium: 40, iron: 1.4 }),
+    N_('Drumstick (moringa pods)', ['drumstick', 'drumsticks', 'munagakaya', 'moringa pods', 'murungakkai'], { unit: 40 }, { kcal: 37, protein: 2.1, carbs: 8.5, fat: 0.2, fibre: 3.2, potassium: 461, calcium: 30, magnesium: 45, vitC: 141 }),
+    N_('Pumpkin', ['pumpkin', 'gummadikaya', 'yellow pumpkin', 'kaddu'], { cup: 116 }, { kcal: 26, protein: 1, carbs: 6.5, fat: 0.1, fibre: 0.5, potassium: 340, vitA: 426, vitC: 9 }),
+    N_('Cauliflower', ['cauliflower', 'gobi', 'cauliflower florets'], { cup: 107, unit: 575 }, { kcal: 25, protein: 1.9, carbs: 5, fat: 0.3, fibre: 2, potassium: 299, calcium: 22, vitC: 48.2, vitK: 15.5, folate: 57 }),
+    N_('Capsicum', ['capsicum', 'bell pepper', 'bell peppers', 'green pepper', 'red pepper', 'capsicums'], { unit: 120, cup: 149 }, { kcal: 24, protein: 1, carbs: 5.5, fat: 0.2, fibre: 1.8, potassium: 190, vitA: 90, vitC: 110 }),
+    N_('Gongura leaves', ['gongura', 'gongura leaves', 'roselle leaves', 'pulicha keerai'], { cup: 40, est: true }, { kcal: 49, protein: 1.7, carbs: 10, fat: 1.1, fibre: 2, calcium: 172, iron: 2.3, vitC: 20 }),
+    N_('Lemon juice', ['lemon juice', 'lemon', 'lime juice', 'nimmakaya', 'lemons'], { tbsp: 15, tsp: 5, unit: 30 }, { kcal: 22, protein: 0.4, carbs: 6.9, fat: 0.2, fibre: 0.3, potassium: 103, vitC: 38.7 }),
+    N_('Sesame seeds', ['sesame', 'sesame seeds', 'til', 'nuvvulu', 'ellu'], { tbsp: 9, tsp: 3 }, { kcal: 573, protein: 17.7, carbs: 23.4, fat: 49.7, fibre: 11.8, satfat: 7, calcium: 975, iron: 14.6, magnesium: 351, zinc: 7.8, phosphorus: 629 }),
+    N_('Potato, raw', ['raw potato', 'potato raw', 'raw potatoes', 'uncooked potato'], { unit: 170, cup: 150, raw: true }, { kcal: 77, protein: 2, carbs: 17.5, fat: 0.1, fibre: 2.2, potassium: 425, vitC: 19.7, b6: 0.3, magnesium: 23 }),
+    N_('Fish, raw (rohu / tilapia)', ['raw fish', 'fish raw', 'raw rohu', 'raw tilapia', 'uncooked fish', 'raw fish pieces'], { raw: true }, { kcal: 97, protein: 17.6, fat: 2.3, sodium: 50, potassium: 300, calcium: 30, iron: 0.6, selenium: 40, b12: 1.6, phosphorus: 200, cholesterol: 50, omega3: 0.2 }),
+    N_('Shrimp, raw', ['raw prawns', 'raw shrimp', 'prawns raw', 'uncooked prawns', 'raw prawn'], { raw: true }, { kcal: 85, protein: 20.1, carbs: 0, fat: 0.5, sodium: 119, potassium: 264, calcium: 64, iron: 0.5, magnesium: 35, zinc: 1.3, selenium: 38, b12: 1.1, phosphorus: 214, cholesterol: 161, omega3: 0.3 }),
+    N_('Goat / mutton, raw', ['raw mutton', 'mutton raw', 'raw goat', 'uncooked mutton', 'raw goat meat'], { raw: true }, { kcal: 109, protein: 20.6, fat: 2.3, satfat: 0.7, sodium: 82, potassium: 385, calcium: 13, iron: 2.8, zinc: 4, selenium: 8.8, b12: 1.1, phosphorus: 180, cholesterol: 57 }),
+    N_('Chicken thigh, raw', ['raw chicken thigh', 'chicken thigh raw', 'raw chicken thighs', 'raw chicken curry cut', 'chicken curry cut', 'raw boneless chicken'], { raw: true }, { kcal: 121, protein: 19.7, fat: 4.1, satfat: 1, sodium: 95, potassium: 230, calcium: 9, iron: 0.9, zinc: 1.8, selenium: 23, b12: 0.5, b3: 6, phosphorus: 190, cholesterol: 94 }),
+    N_('Asafoetida (hing)', ['hing', 'asafoetida', 'inguva', 'perungayam'], { tsp: 1 }, {}),
     F('Ghee', ['ghee'], { tbsp: 13 }, [876, 0.3, 0, 99.5, 0, 0, 61.9, 2, 5, 4, 0, 0, 0.01, 824, 0, 0, 2.8, 8.6, 0, 0, 0, 0, 0, 0, 1.45, 256, 0, 3]),
     F('Butter', ['butter'], { tbsp: 14 }, [717, 0.9, 0.1, 81.1, 0, 0.1, 51.4, 643, 24, 24, 0.02, 2, 0.09, 684, 0, 0, 2.32, 7, 0.01, 0.03, 0.04, 0, 3, 0.17, 0.3, 215, 1, 24]),
     F('Dark chocolate (70–85%)', ['dark chocolate', 'chocolate'], { unit: 10 }, [598, 7.8, 45.9, 42.6, 10.9, 24, 24.5, 20, 715, 73, 11.9, 228, 3.31, 2, 0, 0, 0.59, 7.3, 0.03, 0.08, 1.05, 0.04, 0, 0.28, 0.04, 3, 6.8, 308]),
@@ -151,8 +208,19 @@
       { kcal: 100, protein: 1, carbs: 11, fat: 6, sugar: 9, satfat: 3.5, sodium: 20, potassium: 240, calcium: 30, magnesium: 13, b2: 0.3, b3: 0.8, cholesterol: 20 }),
     U('Tim Hortons medium black coffee', ['medium black coffee', 'tims black coffee', 'tim hortons black coffee', 'medium original blend', 'original blend coffee', 'medium dark roast', 'dark roast coffee'], { unit: 425 },
       { kcal: 4, protein: 0.3, sodium: 10, potassium: 210, magnesium: 13, b2: 0.3, b3: 0.8 }),
-    U('Black tea', ['black tea', 'plain tea', 'tea without milk', 'kali chai', 'english breakfast tea', 'orange pekoe', 'tea bag'], { unit: 240 }, { kcal: 2, protein: 0, carbs: 0.7, potassium: 88, magnesium: 7, sodium: 7 }),
-    U('Green tea', ['green tea', 'green teas', 'matcha tea', 'jasmine green tea'], { unit: 240 }, { kcal: 2, protein: 0.5, carbs: 0, potassium: 20, magnesium: 2, sodium: 2 }),
+    U('Black tea', ['black tea', 'plain tea', 'tea without milk', 'kali chai', 'english breakfast tea', 'orange pekoe', 'tea bag'], { unit: 240, src: 'db' }, { kcal: 2, protein: 0, carbs: 0.7, potassium: 88, magnesium: 7, sodium: 7 }),
+    U('Green tea', ['green tea', 'green teas', 'matcha tea', 'jasmine green tea'], { unit: 240, src: 'db' }, { kcal: 2, protein: 0.5, carbs: 0, potassium: 20, magnesium: 2, sodium: 2 }),
+    // Oysters: USDA FoodData Central, eastern oysters, farmed, raw (per 100 g: 59 kcal, 5.2 g protein, 5.5 g carbs, 1.6 g fat, zinc 38 mg, B12 16 mcg); one medium oyster ≈ 15 g of meat.
+    U('Oysters, raw', ['oyster', 'oysters', 'raw oyster', 'raw oysters', 'oysters on the half shell', 'fresh oysters'], { unit: 15, serving: '1 medium oyster (15 g)', src: 'db' },
+      { kcal: 8.9, protein: 0.78, carbs: 0.83, fat: 0.24, sodium: 27, potassium: 23, calcium: 6.6, iron: 0.75, magnesium: 3.3, zinc: 5.7, selenium: 9.6, b12: 2.4, phosphorus: 14, cholesterol: 3.8, omega3: 0.07, vitC: 0, b3: 0.2}),
+    U('Oysters, cooked', ['cooked oysters', 'steamed oysters', 'grilled oysters', 'baked oysters', 'cooked oyster'], { unit: 10, serving: '1 medium cooked oyster (10 g)', src: 'db' },
+      { kcal: 7.9, protein: 0.7, carbs: 0.73, fat: 0.21, sodium: 24, potassium: 21, calcium: 5.9, iron: 0.67, magnesium: 2.9, zinc: 5.1, selenium: 8.5, b12: 2.1, phosphorus: 12, cholesterol: 3.4, omega3: 0.06 }),
+    // Plain fat-free kefir, typical Canadian 0% label per 250 ml (1 cup).
+    U('Kefir 0% (plain)', ['kefir', 'kefir 0', 'kefir 0%', '0% kefir', '0 kefir', 'fat free kefir', 'nonfat kefir', 'non fat kefir', 'skim kefir', 'plain kefir', 'kefir milk'], { unit: 250, serving: '1 cup (250 ml)', src: 'db' },
+      { kcal: 100, protein: 10, carbs: 13, sugar: 12, fat: 0.3, satfat: 0.2, sodium: 130, potassium: 420, calcium: 330, vitD: 2.5, b12: 1.1, b2: 0.4, phosphorus: 260, cholesterol: 5 }),
+    // A regular chocolate chip cookie (about 30 g), typical packaged / bakery values.
+    U('Chocolate chip cookie', ['chocolate cookie', 'chocolate cookies', 'chocolate chip cookie', 'chocolate chip cookies', 'choc chip cookie', 'chocolate chunk cookie', 'cookie', 'cookies'], { unit: 30, serving: '1 cookie (30 g)', src: 'db' },
+      { kcal: 140, protein: 1.6, carbs: 19, sugar: 10, fibre: 0.7, fat: 7, satfat: 3.5, sodium: 100, potassium: 50, calcium: 8, iron: 0.8, cholesterol: 8 }),
     U('ISO-XP whey isolate (Applied Nutrition)', ['iso xp', 'iso-xp', 'isoxp', 'iso xp whey', 'iso-xp whey', 'whey isolate', 'new zealand whey', 'nz whey', 'iso xp new zealand whey'], { unit: 25 },
       { kcal: 92, protein: 22.5, carbs: 0.6, fat: 0.2, sugar: 0.4 }),
     U('Tim Hortons medium double-double', ['double double', 'medium double double', 'double-double', 'two cream two sugar', '2 cream 2 sugar'], { unit: 425 },
@@ -275,7 +343,7 @@
   const TAGS = [['quinoa', '150 g quinoa'], ['chicken', '200 g chicken'], ['chicken curry', '1 katori chicken curry'], ['veg curry', '1 katori vegetable curry'], ['dal', '1 katori dal'],
     ['rice', '1 katori rice'], ['roti', '2 rotis'], ['broccoli', '100 g broccoli'], ['oatmeal', '1 cup oatmeal'], ['overnight oats', 'overnight oats'], ['omelette', '2 egg omelette'],
     ['eggs', '2 boiled eggs'], ['paneer', '100 g paneer'], ['greek yogurt', '150 g greek yogurt'], ['salad', '1 cup green salad'], ['psyllium', 'half tbsp psyllium husk'],
-    ['B12', 'one B12 tablet'], ['omega 3', 'one omega 3 tablet'], ['whey', '1 scoop iso xp'], ['black tea', '1 cup black tea'], ['green tea', '1 cup green tea'], ['black coffee', 'a medium black coffee'], ['dal and roti', '1 katori dal and 2 rotis'], ['idli', '3 idlis'], ['sambar', '1 katori sambar'], ['pesarattu', '2 pesarattu'], ['ragi', '1 ragi mudde'], ['curd rice', '1 katori curd rice'], ['poriyal', '1 katori poriyal'], ['rasam', '1 bowl rasam'], ['buttermilk', '1 glass buttermilk'], ['coconut water', '1 glass coconut water']];
+    ['B12', 'one B12 tablet'], ['omega 3', 'one omega 3 tablet'], ['whey', '1 scoop iso xp'], ['black tea', '1 cup black tea'], ['green tea', '1 cup green tea'], ['black coffee', 'a medium black coffee'], ['dal and roti', '1 katori dal and 2 rotis'], ['idli', '3 idlis'], ['sambar', '1 katori sambar'], ['pesarattu', '2 pesarattu'], ['ragi', '1 ragi mudde'], ['curd rice', '1 katori curd rice'], ['poriyal', '1 katori poriyal'], ['rasam', '1 bowl rasam'], ['buttermilk', '1 glass buttermilk'], ['coconut water', '1 glass coconut water'], ['oysters', '6 oysters'], ['kefir 0%', '1 cup kefir 0%'], ['chocolate cookie', '1 chocolate cookie']];
   // Your overnight oats, in grams, as you make it (tbsp = tablespoon). Water adds nothing.
   const OATS_RECIPE = '1 scoop iso xp whey, 80 g oats, 2 tbsp greek yogurt, 1 tbsp chia seeds, 10 g walnuts, 6 g almonds, 250 ml high protein milk, 1 g cocoa powder, 70 g mango, 50 g blueberries, half tbsp psyllium husk, 1 brazil nut, 2 tbsp pumpkin seeds, 1 tbsp halim seeds, 1 tbsp flaxseed, 1 tbsp hemp hearts, 1 cup water';
 
@@ -295,19 +363,22 @@
   function catalog(custom = []) {
     const out = [];
     for (const c of custom) {
-      out.push({ name: c.name, aliases: [norm(c.name), ...(c.aliases || []).map(norm)].filter(Boolean), kind: c.kind || 'food', per: c.per || (c.kind === 'supplement' ? 'unit' : '100g'), unit: c.unitG || null, n: c.nutrients || c.n || {}, own: true, id: c.id });
+      const q = c.source === 'label' || c.source === 'scan' ? 'label' : c.source === 'recipe' ? 'recipe' : 'own';
+      out.push({ name: c.name, aliases: [norm(c.name), ...(c.aliases || []).map(norm)].filter(Boolean), kind: c.kind || 'food', per: c.per || (c.kind === 'supplement' ? 'unit' : '100g'), unit: c.unitG || null,
+        serving: c.serving || null, cup: c.cupG || undefined, n: c.nutrients || c.n || {}, own: true, id: c.id, q });
     }
-    for (const f of RESTAURANT) out.push({ name: f.name, aliases: f.aliases.map(norm), kind: 'food', per: 'unit', unit: f.unit || null, est: !!f.est, restaurant: true, n: f.n });
-    for (const f of DISHES) out.push({ name: f.name, aliases: f.aliases.map(norm), kind: 'food', per: 'unit', unit: f.unit || null, est: true, dish: true, serving: f.serving, n: f.n });
+    for (const f of RESTAURANT) out.push({ name: f.name, aliases: f.aliases.map(norm), kind: 'food', per: 'unit', unit: f.unit || null, est: !!f.est, restaurant: f.src !== 'db', serving: f.serving, n: f.n,
+      q: f.est ? 'estimate' : f.src === 'db' ? 'database' : 'label' });
+    for (const f of DISHES) out.push({ name: f.name, aliases: f.aliases.map(norm), kind: 'food', per: 'unit', unit: f.unit || null, est: true, dish: true, serving: f.serving, n: f.n, q: f.src === 'E' ? 'estimate' : 'chart' });
     for (const f of FOODS) {
       const n = {}; KEYS.forEach((k, i) => { if (f.v[i]) n[k] = f.v[i]; });
-      out.push({ name: f.name, aliases: f.aliases.map(norm), kind: 'food', per: '100g', unit: f.unit || null, cup: f.cup, tbsp: f.tbsp, tsp: f.tsp, katori: f.katori, plate: f.plate, scoop: f.scoop, raw: !!f.raw, dry: !!f.dry, est: !!f.est, n });
+      out.push({ name: f.name, aliases: f.aliases.map(norm), kind: 'food', per: '100g', unit: f.unit || null, cup: f.cup, tbsp: f.tbsp, tsp: f.tsp, katori: f.katori, plate: f.plate, scoop: f.scoop, raw: !!f.raw, dry: !!f.dry, est: !!f.est, n, q: f.est ? 'estimate' : 'database' });
     }
     return out;
   }
 
   /** Finds the food a phrase names: the longest alias found in it, your own first when equally long. */
-  function findFood(phrase, cat) {
+  function findFood(phrase, cat, preferRaw = false) {
     let best = null;
     for (const f of cat) for (const a of f.aliases) {
       if (!a) continue;
@@ -316,8 +387,8 @@
     }
     if (!best) return null;
     // "raw spinach" when the plain word matched the cooked food: prefer a raw or dry version if there is one
-    const rawWord = /\b(raw|uncooked|dry)\b/.test(phrase); const cookedWord = /\b(cooked|boiled|steamed)\b/.test(phrase);
-    if (rawWord && !best.f.raw && !best.f.dry && !best.f.own) {
+    const cookedWord = /\b(cooked|boiled|steamed)\b/.test(phrase); const rawWord = /\b(raw|uncooked|dry)\b/.test(phrase) || (preferRaw && !cookedWord); // in a recipe, ingredients are raw or dry unless you say cooked
+    if (rawWord && !best.f.raw && !best.f.dry && !best.f.own && !/\b(raw|dry|uncooked)\b/.test(best.alias)) {
       const alt = cat.find((f) => !f.own && f !== best.f && f.aliases.some((a) => /\b(raw|dry|uncooked)\b/.test(a) && a.includes(best.alias)));
       if (alt) return { f: alt, alias: best.alias };
     }
@@ -334,8 +405,8 @@
       .split(/\s*(?:[,;+&\n]|\bwith\b|\band\b|\bplus\b|\balso\b|\bthen\b|\bfollowed by\b)\s*/).map(norm).filter(Boolean);
   }
 
-  function readPart(part, cat) {
-    const hit = findFood(part, cat);
+  function readPart(part, cat, preferRaw = false) {
+    const hit = findFood(part, cat, preferRaw);
     if (!hit) return { input: part, unknown: true };
     // read the amount from what is left once the food's name is taken out ("omega 3" is a name, not 3 tablets)
     let s = ` ${part} `.replace(new RegExp(`\\s${hit.alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(s|es)?(?=\\s)`), ' ');
@@ -361,7 +432,7 @@
       else if (f.serving) notes.push(f.serving);
       const n = {}; for (const [k, v] of Object.entries(f.n)) n[k] = v * count;
       if (f.est) notes.push(f.restaurant ? 'estimate built from the restaurant’s listed parts' : f.dish ? 'typical home recipe' : 'estimate');
-      return { input: part, name: f.name, kind: f.kind, count, own: !!f.own, est: !!f.est, grams: f.unit ? round(f.unit * count, 0) : null, nutrients: n, notes };
+      return { input: part, name: f.name, kind: f.kind, count, own: !!f.own, est: !!f.est, q: f.q || (f.kind === 'supplement' ? 'own' : 'database'), grams: f.unit ? round(f.unit * count, 0) : null, nutrients: n, notes };
     }
     let grams;
     if (mass) grams = (qty ?? 1) * mass;
@@ -380,14 +451,14 @@
     if (f.est) notes.push('home-style estimate');
     const factor = f.per === '100g' ? grams / 100 : 1;
     const n = {}; for (const [k, v] of Object.entries(f.n)) n[k] = v * factor;
-    return { input: part, name: f.name, kind: 'food', grams: round(grams, 0), own: !!f.own, est: !!f.est, nutrients: n, notes };
+    return { input: part, name: f.name, kind: 'food', grams: round(grams, 0), own: !!f.own, est: !!f.est, q: f.q || 'database', nutrients: n, notes };
   }
 
   /** Reads a whole meal. Returns { items, unknown } — unknown are the parts no food matched. */
-  function parseMeal(text, custom = []) {
+  function parseMeal(text, custom = [], opts = {}) {
     const cat = catalog(custom);
     const items = []; const unknown = [];
-    for (const p of splitParts(text)) { const r = readPart(p, cat); if (r.unknown) unknown.push(p); else items.push(r); }
+    for (const p of splitParts(text)) { const r = readPart(p, cat, !!opts.recipe); if (r.unknown) unknown.push(p); else items.push(r); }
     return { items, unknown };
   }
 
@@ -422,7 +493,75 @@
     });
   }
 
-  const ENGINE = 4; // bump when foods are added, so meals with unknown foods are read again
-  const api = { TAGS, OATS_RECIPE, DISHES, ENGINE, NUTRIENTS, KEYS, FOODS, RESTAURANT, SUPPLEMENTS, parseMeal, addUp, targets, daySummary, catalog, norm, splitParts };
+  // ---- how sure a number is: label (scanned or typed from the package) > recipe (your ingredients) > database / chart > estimate
+  const QUALITY = { label: { rank: 4, text: 'label' }, own: { rank: 4, text: 'your food' }, recipe: { rank: 3, text: 'recipe' }, database: { rank: 2, text: 'database' }, chart: { rank: 2, text: 'nutrition chart' }, estimate: { rank: 1, text: 'estimate' } };
+  /** The least sure source among a meal's foods, e.g. 'estimate' when one food was guessed. Null for meals read before 0.11.2. */
+  function mealQuality(items) {
+    let worst = null;
+    for (const it of items || []) { if (!it.q || !QUALITY[it.q]) return null; if (!worst || QUALITY[it.q].rank < QUALITY[worst].rank) worst = it.q; }
+    return worst;
+  }
+
+  // ---- a Canadian Nutrition Facts table, typed in: amounts per serving → a food of yours (per 100 g, with the serving weight)
+  const LABEL_FIELDS = [['kcal', 'Calories', 'kcal'], ['fat', 'Fat', 'g'], ['satfat', 'Saturated fat', 'g'], ['carbs', 'Carbohydrate', 'g'], ['fibre', 'Fibre', 'g'], ['sugar', 'Sugars', 'g'], ['protein', 'Protein', 'g'],
+    ['cholesterol', 'Cholesterol', 'mg'], ['sodium', 'Sodium', 'mg'], ['potassium', 'Potassium', 'mg'], ['calcium', 'Calcium', 'mg'], ['iron', 'Iron', 'mg'],
+    ['vitD', 'Vitamin D', 'mcg'], ['vitA', 'Vitamin A', 'mcg'], ['vitC', 'Vitamin C', 'mg'], ['b12', 'Vitamin B12', 'mcg'], ['magnesium', 'Magnesium', 'mg'], ['zinc', 'Zinc', 'mg']];
+  function labelToFood({ name, servingText, servingG, per = {}, aliases = [], source = 'label', barcode = null }) {
+    const g = Number(servingG);
+    if (!(g > 0 && g < 5000)) throw new Error('Enter the serving size in grams or ml, as on the label (e.g. 250 for 250 ml)');
+    const n = {};
+    for (const [k] of LABEL_FIELDS) { const v = per[k]; if (v === '' || v === null || v === undefined) continue; const num = Number(v); if (!(num >= 0 && num < 100000)) throw new Error(`Check the number for ${LABEL_FIELDS.find((x) => x[0] === k)[1]}`); if (num) n[k] = round((num / g) * 100, 3); }
+    if (!Object.keys(n).length) throw new Error('Enter at least the calories from the label');
+    const nm = String(name || '').replace(/\s+/g, ' ').trim();
+    if (nm.length < 2) throw new Error('Give the food a name');
+    const st = String(servingText || '').trim().slice(0, 60) || `${g} g`;
+    return { kind: 'food', name: nm.slice(0, 60), aliases, per: '100g', unitG: g, serving: st, cupG: /\bcup\b/i.test(st) ? g : null, nutrients: n, source, barcode };
+  }
+
+  /** An Open Food Facts product (api/v2/product/<code>.json) → label numbers per serving, ready to check and save. Amounts there are in grams per 100 g. */
+  function fromOpenFoodFacts(json, code) {
+    const p = json && json.product; if (!p || json.status === 0) return null;
+    const nu = p.nutriments || {};
+    const SCALE = { kcal: 1, fat: 1, satfat: 1, carbs: 1, fibre: 1, sugar: 1, protein: 1, cholesterol: 1000, sodium: 1000, potassium: 1000, calcium: 1000, iron: 1000, vitD: 1e6, vitA: 1e6, vitC: 1000, b12: 1e6, magnesium: 1000, zinc: 1000 };
+    const KEY = { kcal: 'energy-kcal', fat: 'fat', satfat: 'saturated-fat', carbs: 'carbohydrates', fibre: 'fiber', sugar: 'sugars', protein: 'proteins', cholesterol: 'cholesterol', sodium: 'sodium', potassium: 'potassium', calcium: 'calcium', iron: 'iron', vitD: 'vitamin-d', vitA: 'vitamin-a', vitC: 'vitamin-c', b12: 'vitamin-b12', magnesium: 'magnesium', zinc: 'zinc' };
+    let sg = Number(p.serving_quantity); const unit = String(p.serving_quantity_unit || '').toLowerCase();
+    if (!(sg > 0) || (unit && !['g', 'ml'].includes(unit))) sg = null;
+    const per100 = {}; const perServing = {};
+    for (const [k, off] of Object.entries(KEY)) {
+      let v100 = nu[`${off}_100g`]; let vs = nu[`${off}_serving`];
+      if (k === 'kcal' && v100 === undefined && nu['energy_100g'] !== undefined && (nu['energy_unit'] || 'kJ') === 'kJ') v100 = nu['energy_100g'] / 4.184;
+      if (v100 !== undefined && v100 !== '' && !Number.isNaN(Number(v100))) per100[k] = Number(v100) * SCALE[k];
+      if (vs !== undefined && vs !== '' && !Number.isNaN(Number(vs))) perServing[k] = Number(vs) * SCALE[k];
+    }
+    if (!Object.keys(per100).length && !Object.keys(perServing).length) return { code, name: p.product_name || '', brand: p.brands || '', empty: true };
+    const servingG = sg || (Object.keys(per100).length ? 100 : null);
+    const per = {};
+    for (const [k] of LABEL_FIELDS) {
+      const v = servingG && per100[k] !== undefined ? (per100[k] * servingG) / 100 : perServing[k];
+      if (v !== undefined) per[k] = round(v, k === 'kcal' || ['sodium', 'potassium', 'calcium', 'cholesterol', 'magnesium'].includes(k) ? 0 : 1);
+    }
+    const brand = String(p.brands || '').split(',')[0].trim();
+    const name = [brand, p.product_name || p.generic_name || ''].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+    return { code, name, brand, servingText: p.serving_size || (servingG === 100 ? '100 g' : ''), servingG, per, empty: false };
+  }
+
+  /** Your own recipe: ingredients in words, how many servings the pot makes, and (if you weighed it) the cooked weight. */
+  function recipeToFood({ name, ingredients, servings, servingName, cookedG, aliases = [], custom = [] }) {
+    const nm = String(name || '').replace(/\s+/g, ' ').trim(); if (nm.length < 2) throw new Error('Give the recipe a name');
+    const k = Number(servings); if (!(k > 0 && k <= 100)) throw new Error('Say how many servings the recipe makes');
+    const r = parseMeal(ingredients, custom.filter((c) => c.name !== nm), { recipe: true });
+    if (r.unknown.length) throw new Error(`MAYA doesn’t know: ${r.unknown.join(', ')}. Add an amount in grams, change the word, or add it as a food first.`);
+    if (!r.items.length) throw new Error('List the ingredients, e.g. 250 g toor dal, 2 tomatoes, 1 tbsp oil');
+    const tot = addUp(r.items); const cg = cookedG === '' || cookedG == null ? null : Number(cookedG);
+    if (cg !== null && !(cg > 0 && cg < 50000)) throw new Error('Enter the cooked weight in grams, or leave it empty');
+    const sv = String(servingName || 'serving').trim().slice(0, 30) || 'serving';
+    const n = {}; const unitG = cg ? round(cg / k, 0) : null;
+    for (const [key, v] of Object.entries(tot)) if (v) n[key] = cg ? round((v / cg) * 100, 3) : round(v / k, 3);
+    return { food: { kind: 'food', name: nm.slice(0, 60), aliases: [...aliases, nm.toLowerCase()], per: cg ? '100g' : 'unit', unitG, serving: `1 ${sv}${unitG ? ` (${unitG} g)` : ''}`, nutrients: n, source: 'recipe' },
+      perServing: Object.fromEntries(Object.entries(tot).map(([key, v]) => [key, round(v / k, 1)])), items: r.items };
+  }
+
+  const ENGINE = 5; // bump when foods are added, so meals with unknown foods are read again
+  const api = { QUALITY, mealQuality, LABEL_FIELDS, labelToFood, fromOpenFoodFacts, recipeToFood, TAGS, OATS_RECIPE, DISHES, ENGINE, NUTRIENTS, KEYS, FOODS, RESTAURANT, SUPPLEMENTS, parseMeal, addUp, targets, daySummary, catalog, norm, splitParts };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MayaNutrition = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
